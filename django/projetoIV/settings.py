@@ -1,15 +1,22 @@
 from pathlib import Path
 import os
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'dev-only-change-this-key')
+
+load_dotenv(BASE_DIR.parent / '.env')
+
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() == 'true'
 ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
 
 INSTALLED_APPS = [
+    'django.contrib.contenttypes',
+    'django.contrib.auth',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
     'laboratorio',
 ]
 
@@ -34,13 +41,16 @@ TEMPLATES = [{
 }]
 WSGI_APPLICATION = 'projetoIV.wsgi.application'
 
-# O Django NÃO acede à base de dados: quem o faz é a API (pasta api/).
-# Sem base de dados, as sessões ficam num cookie assinado (ver SESSION_ENGINE).
-DATABASES = {}
-
-# Endereço da API (ver api/README). Pode ser alterado com a variável API_URL.
-API_URL = os.environ.get('API_URL', 'http://127.0.0.1:8001')
-API_TIMEOUT = 10  # segundos
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'projeto4teste',
+        'USER': 'admin',
+        'PASSWORD': 'projeto4',
+        'HOST': '100.105.58.22',
+        'PORT': '5432',
+    }
+}
 
 LANGUAGE_CODE = 'pt-pt'
 TIME_ZONE = 'Europe/Lisbon'
@@ -49,3 +59,20 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 SESSION_ENGINE = 'django.contrib.sessions.backends.signed_cookies'
+
+API_URL = 'http://127.0.0.1:8000/api'
+API_TIMEOUT = 10
+
+REST_FRAMEWORK = {
+    # Só tokens (Bearer). Não se aceitam cookies na API.
+    'DEFAULT_AUTHENTICATION_CLASSES': ['api.authentication.AutenticacaoToken'],
+    # Por defeito é preciso estar autenticado (login e registo dizem AllowAny).
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    # A API só fala JSON (nada de formulários nem do ecrã de testes do DRF).
+    'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser'],
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+}
+
+# Onde o site encontra a API (a mesma app Django, em /api/).
+API_URL = os.environ.get('API_URL', 'http://127.0.0.1:8000/api')
+API_TIMEOUT = 10

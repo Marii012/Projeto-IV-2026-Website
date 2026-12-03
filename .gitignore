@@ -3,14 +3,14 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Virtual Environment
+#Virtual Environment
 venv/
 .venv/
 
-# Django
+#Django
 db.sqlite3
 media/
-# API
+#API
 api/.env
 api/venv/
 .env

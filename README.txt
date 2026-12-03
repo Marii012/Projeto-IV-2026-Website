@@ -13,12 +13,8 @@ REQUISITOS
 - PostgreSQL com a base de dados já criada (a mesma que já usavam)
 
 1) ARRANCAR A API  (PowerShell, a partir da raiz do projeto)
-   cd api
-   python -m venv venv
-   .\venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   copy .env.example .env          # abre o .env e preenche a password da BD e o JWT_SECRET
-   uvicorn app.main:app --reload --port 8001
+  cd api
+  python manage.py runserver
 
    Documentação interativa (testar endpoints): http://127.0.0.1:8001/docs
    Verificar API + BD:                          http://127.0.0.1:8001/saude
@@ -27,7 +23,7 @@ REQUISITOS
 2) ARRANCAR O SITE  (outro terminal)
    cd django
    .\venv\Scripts\Activate.ps1
-   pip install -r requirements.txt     # agora precisa de "requests" (já não usa psycopg2)
+   pip install -r requirements.txt      
    python manage.py runserver
    Abrir http://127.0.0.1:8000/
 

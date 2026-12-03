@@ -1,0 +1,222 @@
+from django.http import Http404
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from api.permissions import ApenasAdministrador
+from api.basedados import (
+    atualizar_utilizador,
+    contar_utilizadores,
+    criar_utilizador_admin,
+    eliminar_utilizador,
+    inserir_utilizador,
+    limpar,
+    listar_clientes_painel,
+    listar_colaboradores_painel,
+    listar_utilizadores,
+    obter_utilizador,
+    obter_utilizador_por_email,
+)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def listar(request):
+
+    dados = listar_utilizadores()
+
+    utilizadores = []
+
+    for utilizador in dados:
+        utilizadores.append({
+            'id': utilizador[0],
+            'nome': utilizador[1],
+            'email': utilizador[2],
+            'cargo': utilizador[4],
+            'data_registo': utilizador[5],
+            'id_tipo_utilizador': utilizador[6],
+            'id_estado': utilizador[7]
+        })
+
+    return Response({
+        'utilizadores': utilizadores
+    })
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def obter(request, id):
+
+    utilizador = obter_utilizador(id)
+
+    if utilizador is None:
+        raise Http404("Utilizador não encontrado.")
+
+    dados = {
+        'id': utilizador[0],
+        'nome': utilizador[1],
+        'email': utilizador[2],
+        'cargo': utilizador[4],
+        'data_registo': utilizador[5],
+        'id_tipo_utilizador': utilizador[6],
+        'id_estado': utilizador[7]
+    }
+
+    return Response(dados)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def criar(request):
+
+    dados = request.data
+
+    try:
+        email = dados['email']
+
+        utilizador_existente = obter_utilizador_por_email(email)
+
+        if utilizador_existente is not None:
+            return Response({
+                'erro': 'Já existe um utilizador registado com este email.'
+            }, status=400)
+
+        id = inserir_utilizador(
+            dados['nome'],
+            email,
+            dados['password'],
+            dados.get('cargo'),
+            dados['id_tipo_utilizador'],
+            dados['id_estado']
+        )
+
+        return Response({
+            'mensagem': 'Utilizador criado com sucesso.',
+            'id': id
+        }, status=201)
+
+    except KeyError as erro:
+        return Response({
+            'erro': f'Campo obrigatório em falta: {erro}'
+        }, status=400)
+
+    except ValueError as erro:
+        return Response({
+            'erro': str(erro)
+        }, status=400)
+
+
+@api_view(['PUT'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def atualizar(request, id):
+
+    dados = request.data
+
+    try:
+        email = dados['email']
+
+        utilizador_existente = obter_utilizador_por_email(email)
+
+        if utilizador_existente is not None and utilizador_existente[0] != id:
+            return Response({
+                'erro': 'Este email já está associado a outro utilizador.'
+            }, status=400)
+
+        resultado = atualizar_utilizador(
+            id,
+            dados['nome'],
+            email,
+            dados.get('password'),
+            dados.get('cargo'),
+            dados['id_tipo_utilizador'],
+            dados['id_estado']
+        )
+
+        if resultado == 0:
+            return Response({
+                'erro': 'Utilizador não encontrado.'
+            }, status=404)
+
+        return Response({
+            'mensagem': 'Utilizador atualizado com sucesso.'
+        }, status=200)
+
+    except KeyError as erro:
+        return Response({
+            'erro': f'Campo obrigatório em falta: {erro}'
+        }, status=400)
+
+    except ValueError as erro:
+        return Response({
+            'erro': str(erro)
+        }, status=400)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def eliminar(request, id):
+
+    resultado = eliminar_utilizador(id)
+
+    if resultado == 0:
+        return Response({
+            'erro': 'Utilizador não encontrado.'
+        }, status=404)
+
+    return Response({
+        'mensagem': 'Utilizador eliminado com sucesso.'
+    }, status=200)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def painel(request):
+    """Dados da página de utilizadores do administrador.
+
+    Query: ?tipo=clientes|colaboradores&pesquisa=texto
+    """
+    tipo = (
+        'colaboradores'
+        if request.query_params.get('tipo') == 'colaboradores'
+        else 'clientes'
+    )
+    pesquisa = limpar(request.query_params.get('pesquisa'))
+
+    if tipo == 'colaboradores':
+        utilizadores = listar_colaboradores_painel(pesquisa)
+    else:
+        utilizadores = listar_clientes_painel(pesquisa)
+
+    total_clientes, total_colaboradores = contar_utilizadores()
+
+    return Response({
+        'tipo': tipo,
+        'total_clientes': total_clientes,
+        'total_colaboradores': total_colaboradores,
+        'utilizadores': utilizadores
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def criar_admin(request):
+    """O administrador cria um cliente ou um colaborador já ativo.
+    Devolve uma palavra-passe temporária para entregar à pessoa."""
+    dados = request.data
+
+    try:
+        id_utilizador, password = criar_utilizador_admin(
+            tipo=dados.get('tipo'),
+            nome=dados.get('nome'),
+            email=dados.get('email'),
+            telefone=dados.get('telefone'),
+            nif=dados.get('nif'),
+            morada=dados.get('morada'),
+        )
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+
+    return Response({
+        'mensagem': 'Utilizador criado com sucesso.',
+        'id': id_utilizador,
+        'password_temporaria': password
+    }, status=201)
