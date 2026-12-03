@@ -1,0 +1,24 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path('', views.home, name='home'),
+    path('contacto/', views.contacto, name='contacto'),
+    path('entrar/', views.entrar, name='entrar'),
+    path('registo/', views.registo, name='registo'),
+    path('logout/', views.logout, name='logout'),
+
+    path('dashboard/admin/', views.dashboard_admin, name='dashboard_admin'),
+    path('dashboard/colaborador/', views.dashboard_colaborador, name='dashboard_colaborador'),
+    path('dashboard/cliente/', views.dashboard_cliente, name='dashboard_cliente'),
+
+    path('dashboard/admin/utilizadores/', views.utilizadores_admin, name='utilizadores_admin'),
+    path('dashboard/admin/encomendas/', views.encomendas_admin, name='encomendas_admin'),
+
+    path('dashboard/notificacoes/', views.notificacoes, name='notificacoes'),
+    path('dashboard/notificacoes/ler_todas/', views.notificacoes_ler_todas, name='notificacoes_ler_todas'),
+    path('dashboard/notificacoes/<int:id>/ler/', views.notificacao_ler, name='notificacao_ler'),
+
+    path('conta/palavra-passe/', views.alterar_password, name='alterar_password'),
+]

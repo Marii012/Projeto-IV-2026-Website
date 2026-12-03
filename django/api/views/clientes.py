@@ -1,18 +1,17 @@
-
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
 from django.http import Http404
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from api.permissions import ApenasAdministrador
-
-from laboratorio.database.cliente import listar_clientes
-from laboratorio.database.cliente import obter_cliente
-from laboratorio.database.cliente import inserir_cliente
-from laboratorio.database.cliente import atualizar_cliente
-from laboratorio.database.cliente import eliminar_cliente
-from laboratorio.database.utilizador import obter_utilizador
-
+from api.basedados import (
+    atualizar_cliente,
+    eliminar_cliente,
+    inserir_cliente,
+    listar_clientes,
+    obter_cliente,
+    obter_utilizador,
+)
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated, ApenasAdministrador])

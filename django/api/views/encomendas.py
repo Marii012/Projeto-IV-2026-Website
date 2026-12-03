@@ -1,23 +1,25 @@
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-from django.http import Http404
 from django.db import transaction
+from django.http import Http404
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
-from laboratorio.database.pedido_trabalho import inserir_pedido_trabalho
-from api.permissions import ApenasAdministrador, AdministradorOuColaborador
-from laboratorio.database.encomenda import (
+from api.basedados import (
+    TIPO_CLIENTE,
+    autorizar_encomenda,
+    criar_encomenda,
+    entregar_encomenda,
+    inserir_pedido_trabalho,
     listar_encomendas,
     obter_encomenda,
-    criar_encomenda,
+    obter_id_cliente_por_utilizador,
     recusar_encomenda,
-    entregar_encomenda,
-    autorizar_encomenda
 )
+from api.permissions import AdministradorOuColaborador, ApenasAdministrador
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, ApenasAdministrador, AdministradorOuColaborador])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
 def listar(request):
     encomendas = listar_encomendas()
 
@@ -49,7 +51,7 @@ def listar(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, ApenasAdministrador, AdministradorOuColaborador])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
 def obter(request, id):
     encomenda = obter_encomenda(id)
 
@@ -90,11 +92,22 @@ def criar(request):
         if not isinstance(trabalhos, list) or not trabalhos:
             raise ValueError('Adiciona pelo menos um trabalho à encomenda.')
 
+        # Um cliente só pode criar encomendas para si próprio.
+        if request.user.tipo_utilizador == TIPO_CLIENTE:
+            id_cliente = obter_id_cliente_por_utilizador(request.user.id)
+
+            if id_cliente is None:
+                return Response({
+                    'erro': 'O teu utilizador não está associado a nenhum cliente.'
+                }, status=403)
+        else:
+            id_cliente = dados['id_cliente']
+
         with transaction.atomic():
 
             id_encomenda = criar_encomenda(
                 request.user.id,
-                dados['id_cliente'],
+                id_cliente,
                 dados.get('cliente_nome_avulso'),
                 dados.get('morada_avulsa'),
                 dados['medico_nome'],
@@ -166,23 +179,27 @@ def entregar(request, id):
         }, status=400)
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
 def autorizar(request, id):
-    if request.user.tipo_utilizador != 1:
-        return Response(
-            {'erro': 'Apenas o administrador pode autorizar encomendas.'},
-            status=403
-        )
+    # O prazo em dias úteis é obrigatório (sp_aceitar_encomenda).
+    try:
+        prazo = int(request.data.get('prazo_dias_uteis'))
+
+        if prazo < 1:
+            raise ValueError
+
+    except (TypeError, ValueError):
+        return Response({
+            'erro': 'Indica o prazo em dias úteis (número inteiro maior que 0).'
+        }, status=400)
 
     try:
-        autorizar_encomenda(id, request.user.id)
+        autorizar_encomenda(id, request.user.id, prazo)
 
         return Response({
             'mensagem': 'Encomenda autorizada com sucesso.'
         })
 
-    except ValueError as erro:
-        return Response({'erro': str(erro)}, status=400)
-
     except Exception as erro:
-        return Response({'erro': str(erro)}, status=400)
+        # A 1.ª linha é a mensagem do RAISE EXCEPTION do procedimento.
+        return Response({'erro': str(erro).split('\n')[0]}, status=400)

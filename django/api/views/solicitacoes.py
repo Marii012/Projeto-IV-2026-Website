@@ -2,7 +2,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from laboratorio.database.solicitacao import (
+from api.basedados import (
     listar_solicitacoes,
     obter_solicitacao,
     listar_solicitacoes_cliente,
@@ -10,8 +10,6 @@ from laboratorio.database.solicitacao import (
     criar_solicitacao,
     decidir_solicitacao
 )
-
-
 # Listar solicitações
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])

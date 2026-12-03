@@ -1,11 +1,15 @@
 from django.urls import path
-from . import utilizadores
-from . import clientes
-from . import encomendas
-from . import moradas
-from . import pedidos_trabalhos
-from . import solicitacoes
-from . import execucoes_etapa
+from django.urls import path
+from .views import (
+    auth,
+    utilizadores,
+    clientes,
+    encomendas,
+    moradas,
+    pedidos_trabalhos,
+    solicitacoes,
+    execucoes_etapa,
+)
 
 urlpatterns = [
     # Utilizadores
@@ -56,4 +60,10 @@ urlpatterns = [
     path('execucoes/', execucoes_etapa.listar, name='api_execucoes'),
     path('execucoes/<int:id>/', execucoes_etapa.obter, name='api_obter_execucao'),
     path('execucoes/<int:id>/encaminhar/', execucoes_etapa.encaminhar, name='api_encaminhar_etapa'),
+
+    # Autenticação
+    path('auth/login/', auth.login, name='api_login'),
+    path('auth/registo/', auth.registo, name='api_registo'),
+    path('auth/eu/', auth.eu, name='api_eu'),
+    path('auth/alterar-password/', auth.alterar_password, name='api_alterar_password'),
 ]

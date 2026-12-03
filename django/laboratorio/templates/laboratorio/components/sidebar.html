@@ -1,4 +1,3 @@
-
 {% load static %}
 
 <div class="admin-sidebar">
@@ -96,6 +95,30 @@
                 </a>
 
             {% endif %}
+
+            <!-- NOTIFICAÇÕES (todos os perfis) -->
+
+            <a
+                class="nav-link {% if request.resolver_match.url_name == 'notificacoes' %}active{% endif %}"
+                href="{% url 'notificacoes' %}"
+            >
+                <span class="nav-icon">✉</span>
+                <span>Notificações</span>
+
+                {% if request.nao_lidas %}
+                    <span class="badge rounded-pill bg-danger ms-auto">{{ request.nao_lidas }}</span>
+                {% endif %}
+            </a>
+
+            <!-- ALTERAR PALAVRA-PASSE (todos os perfis) -->
+
+            <a
+                class="nav-link {% if request.resolver_match.url_name == 'alterar_password' %}active{% endif %}"
+                href="{% url 'alterar_password' %}"
+            >
+                <span class="nav-icon">⚙</span>
+                <span>Alterar palavra-passe</span>
+            </a>
 
         {% endwith %}
 

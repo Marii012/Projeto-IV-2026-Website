@@ -1,0 +1,2095 @@
+"""Todo o acesso à base de dados (SQL) do projeto, num só ficheiro."""
+import re
+import secrets
+import string
+
+from django.contrib.auth.hashers import make_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError, connection, transaction
+from django.utils import timezone
+
+
+# ==============================================================
+# CATEGORIA_NOTIFICACAO
+# ==============================================================
+
+def listar_categorias():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM categoria_notificacao
+        """)
+        return cursor.fetchall()
+
+
+def inserir_categoria(descricao):
+    if len(descricao) > 50:
+        raise ValueError("A descrição não pode ultrapassar 50 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO categoria_notificacao (descricao)
+            VALUES (%s)
+        """, [descricao])
+
+
+def atualizar_categoria(id, descricao):
+    if len(descricao) > 50:
+        raise ValueError("A descrição não pode ultrapassar 50 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE categoria_notificacao
+            SET descricao = %s
+            WHERE id = %s
+        """, [descricao, id])
+
+
+def eliminar_categoria(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM categoria_notificacao
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# CLIENTE
+# ==============================================================
+
+def listar_clientes():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nome, nif, telefone, data_aprovacao, id_utilizador
+            FROM cliente
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+def obter_cliente(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nome, nif, telefone, data_aprovacao, id_utilizador
+            FROM cliente
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+def inserir_cliente(nome, nif, telefone, data_aprovacao, id_utilizador):
+    if len(nome) > 120:
+        raise ValueError("O nome não pode ultrapassar 120 caracteres.")
+
+    if len(nif) != 9:
+        raise ValueError("O NIF deve ter exatamente 9 caracteres.")
+
+    if telefone and len(telefone) > 20:
+        raise ValueError("O telefone não pode ultrapassar 20 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO cliente
+                (nome, nif, telefone, data_aprovacao, id_utilizador)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id
+        """, [nome, nif, telefone, data_aprovacao, id_utilizador])
+
+        resultado = cursor.fetchone()
+
+        return resultado[0]
+
+def atualizar_cliente(id, nome, nif, telefone, data_aprovacao, id_utilizador):
+    if len(nome) > 120:
+        raise ValueError("O nome não pode ultrapassar 120 caracteres.")
+
+    if len(nif) != 9:
+        raise ValueError("O NIF deve ter exatamente 9 caracteres.")
+
+    if telefone and len(telefone) > 20:
+        raise ValueError("O telefone não pode ultrapassar 20 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE cliente
+            SET nome = %s,
+                nif = %s,
+                telefone = %s,
+                data_aprovacao = %s,
+                id_utilizador = %s
+            WHERE id = %s
+        """, [nome, nif, telefone, data_aprovacao, id_utilizador, id])
+
+        return cursor.rowcount
+
+def eliminar_cliente(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM cliente
+            WHERE id = %s
+        """, [id])
+
+        return cursor.rowcount
+
+
+# ==============================================================
+# ENCOMENDA
+# ==============================================================
+
+def listar_encomendas():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, cliente_nome_avulso, morada_avulsa,
+                   medico_nome, paciente_idade, observacoes_cliente,
+                   motivo_standby, data_criacao, data_aceitacao,
+                   prazo_dias_uteis, data_limite, data_finalizacao,
+                   id_cliente, id_paciente, id_criado_por,
+                   id_aceite_por, id_estado, id_encomenda_origem
+            FROM encomenda
+            ORDER BY data_criacao DESC
+        """)
+        return cursor.fetchall()
+
+
+def obter_encomenda(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, cliente_nome_avulso, morada_avulsa,
+                   medico_nome, paciente_idade, observacoes_cliente,
+                   motivo_standby, data_criacao, data_aceitacao,
+                   prazo_dias_uteis, data_limite, data_finalizacao,
+                   id_cliente, id_paciente, id_criado_por,
+                   id_aceite_por, id_estado, id_encomenda_origem
+            FROM encomenda
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_encomenda(
+    cliente_nome_avulso, morada_avulsa, medico_nome,
+    paciente_idade, observacoes_cliente, motivo_standby,
+    data_aceitacao, prazo_dias_uteis, data_limite,
+    data_finalizacao, id_cliente, id_paciente,
+    id_criado_por, id_aceite_por, id_estado,
+    id_encomenda_origem
+):
+    if cliente_nome_avulso and len(cliente_nome_avulso) > 120:
+        raise ValueError("O nome do cliente não pode ultrapassar 120 caracteres.")
+
+    if morada_avulsa and len(morada_avulsa) > 255:
+        raise ValueError("A morada não pode ultrapassar 255 caracteres.")
+
+    if len(medico_nome) > 120:
+        raise ValueError("O nome do médico não pode ultrapassar 120 caracteres.")
+
+    if not 0 <= paciente_idade <= 32767:
+        raise ValueError("A idade do paciente está fora dos limites permitidos.")
+
+    if prazo_dias_uteis is not None and not 0 <= prazo_dias_uteis <= 32767:
+        raise ValueError("O prazo está fora dos limites permitidos.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO encomenda (
+                cliente_nome_avulso, morada_avulsa, medico_nome,
+                paciente_idade, observacoes_cliente, motivo_standby,
+                data_aceitacao, prazo_dias_uteis, data_limite,
+                data_finalizacao, id_cliente, id_paciente,
+                id_criado_por, id_aceite_por, id_estado,
+                id_encomenda_origem
+            )
+            VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s, %s, %s, %s
+            )
+        """, [
+            cliente_nome_avulso, morada_avulsa, medico_nome,
+            paciente_idade, observacoes_cliente, motivo_standby,
+            data_aceitacao, prazo_dias_uteis, data_limite,
+            data_finalizacao, id_cliente, id_paciente,
+            id_criado_por, id_aceite_por, id_estado,
+            id_encomenda_origem
+        ])
+
+
+def atualizar_encomenda(
+    id, cliente_nome_avulso, morada_avulsa, medico_nome,
+    paciente_idade, observacoes_cliente, motivo_standby,
+    data_aceitacao, prazo_dias_uteis, data_limite,
+    data_finalizacao, id_cliente, id_paciente,
+    id_criado_por, id_aceite_por, id_estado,
+    id_encomenda_origem
+):
+    if cliente_nome_avulso and len(cliente_nome_avulso) > 120:
+        raise ValueError("O nome do cliente não pode ultrapassar 120 caracteres.")
+
+    if morada_avulsa and len(morada_avulsa) > 255:
+        raise ValueError("A morada não pode ultrapassar 255 caracteres.")
+
+    if len(medico_nome) > 120:
+        raise ValueError("O nome do médico não pode ultrapassar 120 caracteres.")
+
+    if not 0 <= paciente_idade <= 32767:
+        raise ValueError("A idade do paciente está fora dos limites permitidos.")
+
+    if prazo_dias_uteis is not None and not 0 <= prazo_dias_uteis <= 32767:
+        raise ValueError("O prazo está fora dos limites permitidos.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE encomenda
+            SET cliente_nome_avulso = %s,
+                morada_avulsa = %s,
+                medico_nome = %s,
+                paciente_idade = %s,
+                observacoes_cliente = %s,
+                motivo_standby = %s,
+                data_aceitacao = %s,
+                prazo_dias_uteis = %s,
+                data_limite = %s,
+                data_finalizacao = %s,
+                id_cliente = %s,
+                id_paciente = %s,
+                id_criado_por = %s,
+                id_aceite_por = %s,
+                id_estado = %s,
+                id_encomenda_origem = %s
+            WHERE id = %s
+        """, [
+            cliente_nome_avulso, morada_avulsa, medico_nome,
+            paciente_idade, observacoes_cliente, motivo_standby,
+            data_aceitacao, prazo_dias_uteis, data_limite,
+            data_finalizacao, id_cliente, id_paciente,
+            id_criado_por, id_aceite_por, id_estado,
+            id_encomenda_origem, id
+        ])
+
+def eliminar_encomenda(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM encomenda
+            WHERE id = %s
+        """, [id])
+
+def criar_encomenda(
+    id_criador, id_cliente, cliente_nome_avulso,
+    morada_avulsa, medico_nome, paciente_identificador,
+    paciente_sexo, paciente_idade, observacoes
+):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_criar_encomenda(
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+            )
+        """, [
+            id_criador,
+            id_cliente,
+            cliente_nome_avulso,
+            morada_avulsa,
+            medico_nome,
+            paciente_identificador,
+            paciente_sexo,
+            paciente_idade,
+            observacoes,
+            None
+        ])
+
+        resultado = cursor.fetchone()
+        return resultado[0]
+
+
+# ==============================================================
+# ESTADO
+# ==============================================================
+
+def listar_estados():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM estado
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_estado(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM estado
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_estado(descricao):
+    if len(descricao) > 40:
+        raise ValueError("A descrição não pode ultrapassar 40 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO estado (descricao)
+            VALUES (%s)
+        """, [descricao])
+
+
+def atualizar_estado(id, descricao):
+    if len(descricao) > 40:
+        raise ValueError("A descrição não pode ultrapassar 40 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE estado
+            SET descricao = %s
+            WHERE id = %s
+        """, [descricao, id])
+
+
+def eliminar_estado(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM estado
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# ETAPA
+# ==============================================================
+
+def listar_etapas():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, designacao, ordem, e_administrativa,
+                   limite_cancelamento, id_tipo_trabalho
+            FROM etapa
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_etapa(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, designacao, ordem, e_administrativa,
+                   limite_cancelamento, id_tipo_trabalho
+            FROM etapa
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_etapa(
+    designacao, ordem, e_administrativa,
+    limite_cancelamento, id_tipo_trabalho
+):
+    if len(designacao) > 100:
+        raise ValueError("A designação não pode ultrapassar 100 caracteres.")
+
+    if ordem is not None and not -32768 <= ordem <= 32767:
+        raise ValueError("A ordem está fora dos limites permitidos.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO etapa (
+                designacao, ordem, e_administrativa,
+                limite_cancelamento, id_tipo_trabalho
+            )
+            VALUES (%s, %s, %s, %s, %s)
+        """, [
+            designacao, ordem, e_administrativa,
+            limite_cancelamento, id_tipo_trabalho
+        ])
+
+
+def atualizar_etapa(
+    id, designacao, ordem, e_administrativa,
+    limite_cancelamento, id_tipo_trabalho
+):
+    if len(designacao) > 100:
+        raise ValueError("A designação não pode ultrapassar 100 caracteres.")
+
+    if ordem is not None and not -32768 <= ordem <= 32767:
+        raise ValueError("A ordem está fora dos limites permitidos.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE etapa
+            SET designacao = %s,
+                ordem = %s,
+                e_administrativa = %s,
+                limite_cancelamento = %s,
+                id_tipo_trabalho = %s
+            WHERE id = %s
+        """, [
+            designacao, ordem, e_administrativa,
+            limite_cancelamento, id_tipo_trabalho, id
+        ])
+
+
+def eliminar_etapa(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM etapa
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# EXECUCAO_ETAPA
+# ==============================================================
+
+def listar_execucoes_etapa():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, data_inicio, data_fim,
+                   id_pedido_trabalho, id_etapa, id_colaborador
+            FROM execucao_etapa
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_execucao_etapa(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, data_inicio, data_fim,
+                   id_pedido_trabalho, id_etapa, id_colaborador
+            FROM execucao_etapa
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_execucao_etapa(
+    data_inicio, data_fim, id_pedido_trabalho,
+    id_etapa, id_colaborador
+):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO execucao_etapa (
+                data_inicio, data_fim, id_pedido_trabalho,
+                id_etapa, id_colaborador
+            )
+            VALUES (%s, %s, %s, %s, %s)
+        """, [
+            data_inicio, data_fim, id_pedido_trabalho,
+            id_etapa, id_colaborador
+        ])
+
+
+def atualizar_execucao_etapa(
+    id, data_inicio, data_fim, id_pedido_trabalho,
+    id_etapa, id_colaborador
+):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE execucao_etapa
+            SET data_inicio = %s,
+                data_fim = %s,
+                id_pedido_trabalho = %s,
+                id_etapa = %s,
+                id_colaborador = %s
+            WHERE id = %s
+        """, [
+            data_inicio, data_fim, id_pedido_trabalho,
+            id_etapa, id_colaborador, id
+        ])
+
+
+def eliminar_execucao_etapa(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM execucao_etapa
+            WHERE id = %s
+        """, [id])
+
+
+def encaminhar_etapa(
+    id_execucao, id_utilizador, id_proxima_etapa,
+    id_proximo_colaborador, nota, nota_visivel_cliente
+):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_encaminhar_etapa(%s, %s, %s, %s, %s, %s, %s)
+        """, [
+            id_execucao,
+            id_utilizador,
+            id_proxima_etapa,
+            id_proximo_colaborador,
+            nota,
+            nota_visivel_cliente,
+            None
+        ])
+
+        resultado = cursor.fetchone()
+        return resultado[0]
+
+
+# ==============================================================
+# FICHEIRO
+# ==============================================================
+
+def listar_ficheiros():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, caminho, versao, visivel_cliente, data,
+                   id_encomenda, id_nota, id_enviado_por,
+                   id_tipo_ficheiro, id_estado
+            FROM ficheiro
+            ORDER BY data DESC
+        """)
+        return cursor.fetchall()
+
+
+def obter_ficheiro(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, caminho, versao, visivel_cliente, data,
+                   id_encomenda, id_nota, id_enviado_por,
+                   id_tipo_ficheiro, id_estado
+            FROM ficheiro
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_ficheiro(
+    caminho, versao, visivel_cliente, id_encomenda,
+    id_nota, id_enviado_por, id_tipo_ficheiro, id_estado
+):
+    if len(caminho) > 500:
+        raise ValueError("O caminho não pode ultrapassar 500 caracteres.")
+
+    if not 0 <= versao <= 32767:
+        raise ValueError("Versão inválida.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO ficheiro (
+                caminho, versao, visivel_cliente,
+                id_encomenda, id_nota, id_enviado_por,
+                id_tipo_ficheiro, id_estado
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """, [
+            caminho, versao, visivel_cliente,
+            id_encomenda, id_nota, id_enviado_por,
+            id_tipo_ficheiro, id_estado
+        ])
+
+
+def atualizar_ficheiro(
+    id, caminho, versao, visivel_cliente, id_encomenda,
+    id_nota, id_enviado_por, id_tipo_ficheiro, id_estado
+):
+    if len(caminho) > 500:
+        raise ValueError("O caminho não pode ultrapassar 500 caracteres.")
+
+    if not 0 <= versao <= 32767:
+        raise ValueError("Versão inválida.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE ficheiro
+            SET caminho = %s,
+                versao = %s,
+                visivel_cliente = %s,
+                id_encomenda = %s,
+                id_nota = %s,
+                id_enviado_por = %s,
+                id_tipo_ficheiro = %s,
+                id_estado = %s
+            WHERE id = %s
+        """, [
+            caminho, versao, visivel_cliente,
+            id_encomenda, id_nota, id_enviado_por,
+            id_tipo_ficheiro, id_estado, id
+        ])
+
+
+def eliminar_ficheiro(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM ficheiro
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# MATERIAL
+# ==============================================================
+
+def listar_materiais():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nome, ativo
+            FROM material
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_material(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nome, ativo
+            FROM material
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_material(nome, ativo):
+    if len(nome) > 80:
+        raise ValueError("O nome não pode ultrapassar 80 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO material (nome, ativo)
+            VALUES (%s, %s)
+        """, [nome, ativo])
+
+
+def atualizar_material(id, nome, ativo):
+    if len(nome) > 80:
+        raise ValueError("O nome não pode ultrapassar 80 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE material
+            SET nome = %s,
+                ativo = %s
+            WHERE id = %s
+        """, [nome, ativo, id])
+
+
+def eliminar_material(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM material
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# MORADA
+# ==============================================================
+
+def listar_moradas():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nome_clinica, morada, id_cliente
+            FROM morada
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_morada(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nome_clinica, morada, id_cliente
+            FROM morada
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+
+def inserir_morada(nome_clinica, morada, id_cliente):
+    if len(nome_clinica) > 120:
+        raise ValueError("O nome da clínica não pode ultrapassar 120 caracteres.")
+
+    if len(morada) > 255:
+        raise ValueError("A morada não pode ultrapassar 255 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO morada (nome_clinica, morada, id_cliente)
+            VALUES (%s, %s, %s)
+            RETURNING id
+        """, [nome_clinica, morada, id_cliente])
+
+        resultado = cursor.fetchone()
+
+        return resultado[0]
+
+
+
+def atualizar_morada(id, nome_clinica, morada, id_cliente):
+    if len(nome_clinica) > 120:
+        raise ValueError("O nome da clínica não pode ultrapassar 120 caracteres.")
+
+    if len(morada) > 255:
+        raise ValueError("A morada não pode ultrapassar 255 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE morada
+            SET nome_clinica = %s,
+                morada = %s,
+                id_cliente = %s
+            WHERE id = %s
+        """, [nome_clinica, morada, id_cliente, id])
+
+        return cursor.rowcount
+
+
+def eliminar_morada(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM morada
+            WHERE id = %s
+        """, [id])
+
+        return cursor.rowcount
+
+
+# ==============================================================
+# MOTIVO_SOLICITACAO
+# ==============================================================
+
+def listar_motivos_solicitacao():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao, id_tipo_solicitacao
+            FROM motivo_solicitacao
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_motivo_solicitacao(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao, id_tipo_solicitacao
+            FROM motivo_solicitacao
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_motivo_solicitacao(descricao, id_tipo_solicitacao):
+    if len(descricao) > 80:
+        raise ValueError("A descrição não pode ultrapassar 80 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO motivo_solicitacao (descricao, id_tipo_solicitacao)
+            VALUES (%s, %s)
+        """, [descricao, id_tipo_solicitacao])
+
+
+def atualizar_motivo_solicitacao(id, descricao, id_tipo_solicitacao):
+    if len(descricao) > 80:
+        raise ValueError("A descrição não pode ultrapassar 80 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE motivo_solicitacao
+            SET descricao = %s,
+                id_tipo_solicitacao = %s
+            WHERE id = %s
+        """, [descricao, id_tipo_solicitacao, id])
+
+
+def eliminar_motivo_solicitacao(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM motivo_solicitacao
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# NOTA
+# ==============================================================
+
+def listar_notas():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, texto, visivel_cliente, data,
+                   id_encomenda, id_execucao_etapa, id_autor
+            FROM nota
+            ORDER BY data DESC
+        """)
+        return cursor.fetchall()
+
+
+def obter_nota(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, texto, visivel_cliente, data,
+                   id_encomenda, id_execucao_etapa, id_autor
+            FROM nota
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_nota(texto, visivel_cliente, id_encomenda,
+                 id_execucao_etapa, id_autor):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO nota (
+                texto, visivel_cliente, id_encomenda,
+                id_execucao_etapa, id_autor
+            )
+            VALUES (%s, %s, %s, %s, %s)
+        """, [texto, visivel_cliente, id_encomenda,
+              id_execucao_etapa, id_autor])
+
+
+def atualizar_nota(id, texto, visivel_cliente, id_encomenda,
+                   id_execucao_etapa, id_autor):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE nota
+            SET texto = %s,
+                visivel_cliente = %s,
+                id_encomenda = %s,
+                id_execucao_etapa = %s,
+                id_autor = %s
+            WHERE id = %s
+        """, [texto, visivel_cliente, id_encomenda,
+              id_execucao_etapa, id_autor, id])
+
+
+def eliminar_nota(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM nota
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# NOTIFICACAO
+# ==============================================================
+
+def listar_notificacoes():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, titulo, descricao, lida, data,
+                   id_utilizador, id_encomenda, id_categoria
+            FROM notificacao
+            ORDER BY data DESC
+        """)
+        return cursor.fetchall()
+
+
+def obter_notificacao(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, titulo, descricao, lida, data,
+                   id_utilizador, id_encomenda, id_categoria
+            FROM notificacao
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_notificacao(titulo, descricao, lida, id_utilizador,
+                        id_encomenda, id_categoria):
+    if len(titulo) > 150:
+        raise ValueError("O título não pode ultrapassar 150 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO notificacao (
+                titulo, descricao, lida, id_utilizador,
+                id_encomenda, id_categoria
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, [titulo, descricao, lida, id_utilizador,
+              id_encomenda, id_categoria])
+
+
+def atualizar_notificacao(id, titulo, descricao, lida, id_utilizador,
+                          id_encomenda, id_categoria):
+    if len(titulo) > 150:
+        raise ValueError("O título não pode ultrapassar 150 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE notificacao
+            SET titulo = %s,
+                descricao = %s,
+                lida = %s,
+                id_utilizador = %s,
+                id_encomenda = %s,
+                id_categoria = %s
+            WHERE id = %s
+        """, [titulo, descricao, lida, id_utilizador,
+              id_encomenda, id_categoria, id])
+
+
+def eliminar_notificacao(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM notificacao
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# PACIENTE
+# ==============================================================
+
+def listar_pacientes():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, identificador, sexo
+            FROM paciente
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_paciente(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, identificador, sexo
+            FROM paciente
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_paciente(identificador, sexo):
+    if len(identificador) > 60:
+        raise ValueError("O identificador não pode ultrapassar 60 caracteres.")
+
+    if len(sexo) > 1:
+        raise ValueError("O sexo só pode ter 1 carácter.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO paciente (identificador, sexo)
+            VALUES (%s, %s)
+        """, [identificador, sexo])
+
+
+def atualizar_paciente(id, identificador, sexo):
+    if len(identificador) > 60:
+        raise ValueError("O identificador não pode ultrapassar 60 caracteres.")
+
+    if len(sexo) > 1:
+        raise ValueError("O sexo só pode ter 1 carácter.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE paciente
+            SET identificador = %s,
+                sexo = %s
+            WHERE id = %s
+        """, [identificador, sexo, id])
+
+
+def eliminar_paciente(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM paciente
+            WHERE id = %s
+        """, [id])
+
+# ==============================================================
+# PEDIDO_TRABALHO
+# ==============================================================
+
+def listar_pedidos_trabalho():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, e_digital, material_da_clinica, material_desc,
+                   material_qtd, material_obs, cor, dentes,
+                   data_proxima_consulta, id_encomenda,
+                   id_tipo_trabalho, id_estado, id_material
+            FROM pedido_trabalho
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_pedido_trabalho(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, e_digital, material_da_clinica, material_desc,
+                   material_qtd, material_obs, cor, dentes,
+                   data_proxima_consulta, id_encomenda,
+                   id_tipo_trabalho, id_estado, id_material
+            FROM pedido_trabalho
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_pedido_trabalho(e_digital, material_da_clinica, material_desc,
+                            material_qtd, material_obs, cor, dentes,
+                            data_proxima_consulta, id_encomenda,
+                            id_tipo_trabalho, id_estado, id_material):
+
+    if material_desc is not None and len(material_desc) > 255:
+        raise ValueError("A descrição do material não pode ultrapassar 255 caracteres.")
+
+    if material_qtd is not None and len(material_qtd) > 50:
+        raise ValueError("A quantidade de material não pode ultrapassar 50 caracteres.")
+
+    if cor is not None and len(cor) > 50:
+        raise ValueError("A cor não pode ultrapassar 50 caracteres.")
+
+    if dentes is not None and len(dentes) > 100:
+        raise ValueError("A informação dos dentes não pode ultrapassar 100 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO pedido_trabalho (
+                e_digital, material_da_clinica, material_desc,
+                material_qtd, material_obs, cor, dentes,
+                data_proxima_consulta, id_encomenda,
+                id_tipo_trabalho, id_estado, id_material
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """, [e_digital, material_da_clinica, material_desc,
+              material_qtd, material_obs, cor, dentes,
+              data_proxima_consulta, id_encomenda,
+              id_tipo_trabalho, id_estado, id_material])
+
+
+def atualizar_pedido_trabalho(id, e_digital, material_da_clinica,
+                              material_desc, material_qtd, material_obs,
+                              cor, dentes, data_proxima_consulta,
+                              id_encomenda, id_tipo_trabalho,
+                              id_estado, id_material):
+
+    if material_desc is not None and len(material_desc) > 255:
+        raise ValueError("A descrição do material não pode ultrapassar 255 caracteres.")
+
+    if material_qtd is not None and len(material_qtd) > 50:
+        raise ValueError("A quantidade de material não pode ultrapassar 50 caracteres.")
+
+    if cor is not None and len(cor) > 50:
+        raise ValueError("A cor não pode ultrapassar 50 caracteres.")
+
+    if dentes is not None and len(dentes) > 100:
+        raise ValueError("A informação dos dentes não pode ultrapassar 100 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE pedido_trabalho
+            SET e_digital = %s,
+                material_da_clinica = %s,
+                material_desc = %s,
+                material_qtd = %s,
+                material_obs = %s,
+                cor = %s,
+                dentes = %s,
+                data_proxima_consulta = %s,
+                id_encomenda = %s,
+                id_tipo_trabalho = %s,
+                id_estado = %s,
+                id_material = %s
+            WHERE id = %s
+        """, [e_digital, material_da_clinica, material_desc,
+              material_qtd, material_obs, cor, dentes,
+              data_proxima_consulta, id_encomenda,
+              id_tipo_trabalho, id_estado, id_material, id])
+
+
+def eliminar_pedido_trabalho(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM pedido_trabalho
+            WHERE id = %s
+        """, [id])
+
+def listar_pedidos_trabalho_cliente(id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT pt.id, pt.e_digital, pt.material_da_clinica,
+                   pt.material_desc, pt.material_qtd, pt.material_obs,
+                   pt.cor, pt.dentes, pt.data_proxima_consulta,
+                   pt.id_encomenda, pt.id_tipo_trabalho,
+                   pt.id_estado, pt.id_material
+            FROM pedido_trabalho pt
+            INNER JOIN encomenda e ON e.id = pt.id_encomenda
+            INNER JOIN cliente c ON c.id = e.id_cliente
+            WHERE c.id_utilizador = %s
+            ORDER BY pt.id
+        """, [id_utilizador])
+
+        return cursor.fetchall()
+
+
+def obter_pedido_trabalho_cliente(id, id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT pt.id, pt.e_digital, pt.material_da_clinica,
+                   pt.material_desc, pt.material_qtd, pt.material_obs,
+                   pt.cor, pt.dentes, pt.data_proxima_consulta,
+                   pt.id_encomenda, pt.id_tipo_trabalho,
+                   pt.id_estado, pt.id_material
+            FROM pedido_trabalho pt
+            INNER JOIN encomenda e ON e.id = pt.id_encomenda
+            INNER JOIN cliente c ON c.id = e.id_cliente
+            WHERE pt.id = %s AND c.id_utilizador = %s
+        """, [id, id_utilizador])
+
+        return cursor.fetchone()
+
+def assumir_etapa(id_trabalho, id_etapa, id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_assumir_etapa(%s, %s, %s, %s)
+        """, [id_trabalho, id_etapa, id_utilizador, None])
+
+        resultado = cursor.fetchone()
+        return resultado[0]
+
+    return cursor.fetchone()
+
+
+def colocar_em_prova(id_trabalho, id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_colocar_em_prova(%s, %s)
+        """, [id_trabalho, id_utilizador])
+
+def finalizar_etapa(id_execucao, id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_finalizar_etapa(%s, %s)
+        """, [id_execucao, id_utilizador])
+
+def concluir_trabalho(id_trabalho, id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_concluir_trabalho(%s, %s)
+        """, [id_trabalho, id_utilizador])
+
+
+# ==============================================================
+# SOLICITACAO
+# ==============================================================
+
+def listar_solicitacoes():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao, data_pedido, data_decisao,
+                   id_encomenda, id_solicitante, id_decisor,
+                   id_tipo_solicitacao, id_motivo, id_estado
+            FROM solicitacao
+            ORDER BY data_pedido DESC
+        """)
+        return cursor.fetchall()
+
+
+def obter_solicitacao(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao, data_pedido, data_decisao,
+                   id_encomenda, id_solicitante, id_decisor,
+                   id_tipo_solicitacao, id_motivo, id_estado
+            FROM solicitacao
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_solicitacao(descricao, data_decisao, id_encomenda,
+                        id_solicitante, id_decisor, id_tipo_solicitacao,
+                        id_motivo, id_estado):
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO solicitacao (
+                descricao, data_decisao, id_encomenda,
+                id_solicitante, id_decisor, id_tipo_solicitacao,
+                id_motivo, id_estado
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """, [descricao, data_decisao, id_encomenda,
+              id_solicitante, id_decisor, id_tipo_solicitacao,
+              id_motivo, id_estado])
+
+
+def atualizar_solicitacao(id, descricao, data_decisao, id_encomenda,
+                          id_solicitante, id_decisor, id_tipo_solicitacao,
+                          id_motivo, id_estado):
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE solicitacao
+            SET descricao = %s,
+                data_decisao = %s,
+                id_encomenda = %s,
+                id_solicitante = %s,
+                id_decisor = %s,
+                id_tipo_solicitacao = %s,
+                id_motivo = %s,
+                id_estado = %s
+            WHERE id = %s
+        """, [descricao, data_decisao, id_encomenda,
+              id_solicitante, id_decisor, id_tipo_solicitacao,
+              id_motivo, id_estado, id])
+
+
+def eliminar_solicitacao(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM solicitacao
+            WHERE id = %s
+        """, [id])
+
+def criar_solicitacao(id_encomenda, id_solicitante,
+                      id_tipo_solicitacao, id_motivo,
+                      descricao, trabalhos):
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_criar_solicitacao(%s, %s, %s, %s, %s, %s, %s)
+        """, [
+            id_encomenda,
+            id_solicitante,
+            id_tipo_solicitacao,
+            id_motivo,
+            descricao,
+            trabalhos,
+            None
+        ])
+
+        resultado = cursor.fetchone()
+        return resultado[0]
+
+
+def decidir_solicitacao(id_solicitacao, id_decisor, aprovar):
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_decidir_solicitacao(%s, %s, %s, %s)
+        """, [
+            id_solicitacao,
+            id_decisor,
+            aprovar,
+            None
+        ])
+
+        resultado = cursor.fetchone()
+        return resultado[0]
+
+def listar_solicitacoes_cliente(id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao, data_pedido, data_decisao,
+                   id_encomenda, id_solicitante, id_decisor,
+                   id_tipo_solicitacao, id_motivo, id_estado
+            FROM solicitacao
+            WHERE id_solicitante = %s
+            ORDER BY data_pedido DESC
+        """, [id_utilizador])
+
+        return cursor.fetchall()
+
+
+def obter_solicitacao_cliente(id, id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao, data_pedido, data_decisao,
+                   id_encomenda, id_solicitante, id_decisor,
+                   id_tipo_solicitacao, id_motivo, id_estado
+            FROM solicitacao
+            WHERE id = %s AND id_solicitante = %s
+        """, [id, id_utilizador])
+
+        return cursor.fetchone()
+
+
+# ==============================================================
+# SOLICITACAO_TRABALHO
+# ==============================================================
+
+def listar_solicitacoes_trabalho():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id_solicitacao, id_pedido_trabalho
+            FROM solicitacao_trabalho
+            ORDER BY id_solicitacao
+        """)
+        return cursor.fetchall()
+
+
+def obter_solicitacao_trabalho(id_solicitacao, id_pedido_trabalho):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id_solicitacao, id_pedido_trabalho
+            FROM solicitacao_trabalho
+            WHERE id_solicitacao = %s
+              AND id_pedido_trabalho = %s
+        """, [id_solicitacao, id_pedido_trabalho])
+        return cursor.fetchone()
+
+
+def inserir_solicitacao_trabalho(id_solicitacao, id_pedido_trabalho):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO solicitacao_trabalho (
+                id_solicitacao, id_pedido_trabalho
+            )
+            VALUES (%s, %s)
+        """, [id_solicitacao, id_pedido_trabalho])
+
+
+def atualizar_solicitacao_trabalho(id_solicitacao, id_pedido_trabalho,
+                                   novo_id_solicitacao, novo_id_pedido_trabalho):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE solicitacao_trabalho
+            SET id_solicitacao = %s,
+                id_pedido_trabalho = %s
+            WHERE id_solicitacao = %s
+              AND id_pedido_trabalho = %s
+        """, [novo_id_solicitacao, novo_id_pedido_trabalho,
+              id_solicitacao, id_pedido_trabalho])
+
+
+def eliminar_solicitacao_trabalho(id_solicitacao, id_pedido_trabalho):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM solicitacao_trabalho
+            WHERE id_solicitacao = %s
+              AND id_pedido_trabalho = %s
+        """, [id_solicitacao, id_pedido_trabalho])
+
+
+# ==============================================================
+# TIPO_FICHEIRO
+# ==============================================================
+
+def listar_tipos_ficheiro():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM tipo_ficheiro
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_tipo_ficheiro(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM tipo_ficheiro
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_tipo_ficheiro(descricao):
+    if len(descricao) > 40:
+        raise ValueError("A descrição não pode ultrapassar 40 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO tipo_ficheiro (descricao)
+            VALUES (%s)
+        """, [descricao])
+
+
+def atualizar_tipo_ficheiro(id, descricao):
+    if len(descricao) > 40:
+        raise ValueError("A descrição não pode ultrapassar 40 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE tipo_ficheiro
+            SET descricao = %s
+            WHERE id = %s
+        """, [descricao, id])
+
+
+def eliminar_tipo_ficheiro(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM tipo_ficheiro
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# TIPO_SOLICITACAO
+# ==============================================================
+
+def listar_tipos_solicitacao():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM tipo_solicitacao
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_tipo_solicitacao(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM tipo_solicitacao
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_tipo_solicitacao(descricao):
+    if len(descricao) > 40:
+        raise ValueError("A descrição não pode ultrapassar 40 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO tipo_solicitacao (descricao)
+            VALUES (%s)
+        """, [descricao])
+
+
+def atualizar_tipo_solicitacao(id, descricao):
+    if len(descricao) > 40:
+        raise ValueError("A descrição não pode ultrapassar 40 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE tipo_solicitacao
+            SET descricao = %s
+            WHERE id = %s
+        """, [descricao, id])
+
+
+def eliminar_tipo_solicitacao(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM tipo_solicitacao
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# TIPO_TRABALHO
+# ==============================================================
+
+def listar_tipos_trabalho():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao, detalhe, ativo
+            FROM tipo_trabalho
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_tipo_trabalho(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao, detalhe, ativo
+            FROM tipo_trabalho
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_tipo_trabalho(descricao, detalhe, ativo):
+    if len(descricao) > 80:
+        raise ValueError("A descrição não pode ultrapassar 80 caracteres.")
+
+    if detalhe is not None and len(detalhe) > 255:
+        raise ValueError("O detalhe não pode ultrapassar 255 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO tipo_trabalho (descricao, detalhe, ativo)
+            VALUES (%s, %s, %s)
+        """, [descricao, detalhe, ativo])
+
+
+def atualizar_tipo_trabalho(id, descricao, detalhe, ativo):
+    if len(descricao) > 80:
+        raise ValueError("A descrição não pode ultrapassar 80 caracteres.")
+
+    if detalhe is not None and len(detalhe) > 255:
+        raise ValueError("O detalhe não pode ultrapassar 255 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE tipo_trabalho
+            SET descricao = %s,
+                detalhe = %s,
+                ativo = %s
+            WHERE id = %s
+        """, [descricao, detalhe, ativo, id])
+
+
+def eliminar_tipo_trabalho(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM tipo_trabalho
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# TIPO_UTILIZADOR
+# ==============================================================
+
+def listar_tipos_utilizador():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM tipo_utilizador
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_tipo_utilizador(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM tipo_utilizador
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def inserir_tipo_utilizador(descricao):
+    if len(descricao) > 30:
+        raise ValueError("A descrição não pode ultrapassar 30 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO tipo_utilizador (descricao)
+            VALUES (%s)
+        """, [descricao])
+
+
+def atualizar_tipo_utilizador(id, descricao):
+    if len(descricao) > 30:
+        raise ValueError("A descrição não pode ultrapassar 30 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE tipo_utilizador
+            SET descricao = %s
+            WHERE id = %s
+        """, [descricao, id])
+
+
+def eliminar_tipo_utilizador(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM tipo_utilizador
+            WHERE id = %s
+        """, [id])
+
+
+# ==============================================================
+# UTILIZADOR
+# ==============================================================
+
+def listar_utilizadores():
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nome, email, password_hash, cargo,
+                   data_registo, id_tipo_utilizador, id_estado
+            FROM utilizador
+            ORDER BY id
+        """)
+        return cursor.fetchall()
+
+
+def obter_utilizador(id):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nome, email, password_hash, cargo,
+                   data_registo, id_tipo_utilizador, id_estado
+            FROM utilizador
+            WHERE id = %s
+        """, [id])
+        return cursor.fetchone()
+
+
+def obter_utilizador_por_email(email):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nome, email, password_hash, cargo,
+                   data_registo, id_tipo_utilizador, id_estado
+            FROM utilizador
+            WHERE LOWER(email) = LOWER(%s)
+        """, [email])
+
+        return cursor.fetchone()
+
+
+def inserir_utilizador(nome, email, password, cargo,
+                       id_tipo_utilizador, id_estado):
+
+    if len(nome) > 100:
+        raise ValueError("O nome não pode ultrapassar 100 caracteres.")
+
+    if len(email) > 150:
+        raise ValueError("O email não pode ultrapassar 150 caracteres.")
+
+    if cargo is not None and len(cargo) > 60:
+        raise ValueError("O cargo não pode ultrapassar 60 caracteres.")
+
+    # Se não existir palavra-passe, criar uma conta sem password utilizável.
+    password_hash = make_password(password)
+
+    if len(password_hash) > 255:
+        raise ValueError("A password hash não pode ultrapassar 255 caracteres.")
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO utilizador (
+                nome, email, password_hash, cargo,
+                id_tipo_utilizador, id_estado
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id
+        """, [
+            nome, email, password_hash, cargo,
+            id_tipo_utilizador, id_estado
+        ])
+
+        resultado = cursor.fetchone()
+        return resultado[0]
+
+
+def atualizar_utilizador(id, nome, email, password, cargo,
+                         id_tipo_utilizador, id_estado):
+
+    if len(nome) > 100:
+        raise ValueError("O nome não pode ultrapassar 100 caracteres.")
+
+    if len(email) > 150:
+        raise ValueError("O email não pode ultrapassar 150 caracteres.")
+
+    if cargo is not None and len(cargo) > 60:
+        raise ValueError("O cargo não pode ultrapassar 60 caracteres.")
+
+    with connection.cursor() as cursor:
+
+        if password:
+            password_hash = make_password(password)
+
+            if len(password_hash) > 255:
+                raise ValueError("A password hash não pode ultrapassar 255 caracteres.")
+
+            cursor.execute("""
+                UPDATE utilizador
+                SET nome = %s,
+                    email = %s,
+                    password_hash = %s,
+                    cargo = %s,
+                    id_tipo_utilizador = %s,
+                    id_estado = %s
+                WHERE id = %s
+            """, [
+                nome, email, password_hash, cargo,
+                id_tipo_utilizador, id_estado, id
+            ])
+
+        else:
+            cursor.execute("""
+                UPDATE utilizador
+                SET nome = %s,
+                    email = %s,
+                    cargo = %s,
+                    id_tipo_utilizador = %s,
+                    id_estado = %s
+                WHERE id = %s
+            """, [
+                nome, email, cargo,
+                id_tipo_utilizador, id_estado, id
+            ])
+
+        return cursor.rowcount
+
+
+def eliminar_utilizador(id):
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM utilizador
+            WHERE id = %s
+        """, [id])
+
+        return cursor.rowcount
+
+
+# ==============================================================
+# CONSTANTES
+# ==============================================================
+
+TIPO_ADMINISTRADOR = 1
+TIPO_COLABORADOR = 2
+TIPO_CLIENTE = 3
+
+ESTADO_PENDENTE = 1
+ESTADO_APROVADO = 2
+ESTADO_ATIVO = 12
+
+# Estados em que uma conta pode entrar na aplicação (Aprovado ou Ativo).
+ESTADOS_AUTORIZADOS = (ESTADO_APROVADO, ESTADO_ATIVO)
+
+MAX_MORADAS = 4
+
+
+# ==============================================================
+# VALIDAÇÕES (levantam ValueError com a mensagem para o utilizador)
+# ==============================================================
+
+def limpar(valor):
+    return str(valor).strip() if valor is not None else ''
+
+
+def validar_nome(nome):
+    if not nome:
+        raise ValueError('O nome é obrigatório.')
+    if len(nome) > 100:
+        raise ValueError('O nome não pode ultrapassar 100 caracteres.')
+
+
+def validar_email(email):
+    if not email:
+        raise ValueError('O email é obrigatório.')
+    if len(email) > 150:
+        raise ValueError('O email não pode ultrapassar 150 caracteres.')
+    try:
+        validate_email(email)
+    except ValidationError:
+        raise ValueError('O email não é válido.')
+
+
+def validar_nif(nif):
+    if not re.fullmatch(r'\d{9}', nif):
+        raise ValueError('O NIF deve ter exatamente 9 algarismos.')
+
+
+def validar_telefone(telefone):
+    if not telefone:
+        raise ValueError('O telefone é obrigatório.')
+    if not re.fullmatch(r'\d{1,20}', telefone):
+        raise ValueError('O telefone deve ter apenas algarismos (máximo 20).')
+
+
+def validar_password(password, confirmar):
+    if len(password) < 8:
+        raise ValueError('A palavra-passe deve ter pelo menos 8 caracteres.')
+    if password != confirmar:
+        raise ValueError('As palavras-passe não coincidem.')
+
+
+def validar_moradas(moradas):
+    """Devolve a lista de moradas limpa (sem vazias) e validada."""
+    if not isinstance(moradas, list):
+        raise ValueError('As moradas têm de ser enviadas como lista.')
+
+    limpas = [limpar(m) for m in moradas if limpar(m)]
+
+    if not limpas:
+        raise ValueError('Indica pelo menos uma morada.')
+    if len(limpas) > MAX_MORADAS:
+        raise ValueError(f'Não podes indicar mais de {MAX_MORADAS} moradas.')
+    if any(len(m) > 255 for m in limpas):
+        raise ValueError('Cada morada não pode ultrapassar 255 caracteres.')
+
+    return limpas
+
+
+# ==============================================================
+# CLIENTES: NIF
+# ==============================================================
+
+def nif_existe(nif):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM cliente WHERE nif = %s LIMIT 1", [nif])
+        return cursor.fetchone() is not None
+
+
+# ==============================================================
+# ENCOMENDAS E TRABALHOS: procedimentos da BD (CALL sp_...)
+# ==============================================================
+
+def recusar_encomenda(id_encomenda, id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_recusar_encomenda(%s, %s)
+        """, [id_encomenda, id_utilizador])
+
+
+def entregar_encomenda(id_encomenda, id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_entregar_encomenda(%s, %s)
+        """, [id_encomenda, id_utilizador])
+
+
+def autorizar_encomenda(id_encomenda, id_utilizador, prazo_dias_uteis):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_aceitar_encomenda(%s, %s, %s)
+        """, [id_encomenda, id_utilizador, prazo_dias_uteis])
+
+
+def colocar_em_espera(id_trabalho, motivo, id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            CALL sp_colocar_em_espera(%s, %s, %s)
+        """, [id_trabalho, id_utilizador, motivo])
+
+
+# ==============================================================
+# NOTIFICAÇÕES DO UTILIZADOR (criadas pela BD com sp_notificar)
+# ==============================================================
+
+def listar_notificacoes_utilizador(id_utilizador, apenas_nao_lidas=False):
+    """Notificações de um utilizador (as mais recentes primeiro)."""
+    filtro = "AND n.lida = FALSE" if apenas_nao_lidas else ""
+
+    with connection.cursor() as cursor:
+        cursor.execute(f"""
+            SELECT n.id, n.titulo, n.descricao, n.lida, n.data,
+                   n.id_encomenda, c.descricao
+            FROM notificacao n
+            LEFT JOIN categoria_notificacao c ON c.id = n.id_categoria
+            WHERE n.id_utilizador = %s {filtro}
+            ORDER BY n.data DESC
+            LIMIT 100
+        """, [id_utilizador])
+        return cursor.fetchall()
+
+
+def contar_notificacoes_nao_lidas(id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT COUNT(*)
+            FROM notificacao
+            WHERE id_utilizador = %s AND lida = FALSE
+        """, [id_utilizador])
+        return cursor.fetchone()[0]
+
+
+def marcar_notificacao_lida(id, id_utilizador):
+    """Só marca se a notificação for do próprio utilizador."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE notificacao
+            SET lida = TRUE
+            WHERE id = %s AND id_utilizador = %s
+        """, [id, id_utilizador])
+        return cursor.rowcount
+
+
+def marcar_todas_notificacoes_lidas(id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE notificacao
+            SET lida = TRUE
+            WHERE id_utilizador = %s AND lida = FALSE
+        """, [id_utilizador])
+        return cursor.rowcount
+
+
+# ==============================================================
+# PAINEL DE UTILIZADORES (administrador)
+# ==============================================================
+
+def _padrao(pesquisa):
+    escapado = pesquisa.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+    return f'%{escapado}%'
+
+
+def contar_utilizadores():
+    """Devolve (total_clientes, total_colaboradores)."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT
+                (SELECT COUNT(*) FROM cliente),
+                (SELECT COUNT(*) FROM utilizador WHERE id_tipo_utilizador = 2)
+        """)
+        return cursor.fetchone()
+
+
+def listar_clientes_painel(pesquisa):
+    padrao = _padrao(pesquisa)
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT u.id, c.nome, u.email, c.nif, e.descricao,
+                   COUNT(pt.id) AS total_trabalhos
+            FROM cliente c
+            JOIN utilizador u ON u.id = c.id_utilizador
+            LEFT JOIN estado e ON e.id = u.id_estado
+            LEFT JOIN encomenda enc ON enc.id_cliente = c.id
+            LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = enc.id
+            WHERE c.nome ILIKE %s
+               OR c.nif ILIKE %s
+               OR u.email ILIKE %s
+            GROUP BY u.id, c.nome, u.email, c.nif, e.descricao
+            ORDER BY c.nome
+        """, [padrao, padrao, padrao])
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'nome': linha[1],
+            'email': linha[2],
+            'nif': linha[3],
+            'estado': linha[4],
+            'total_trabalhos': linha[5],
+        }
+        for linha in linhas
+    ]
+
+
+def listar_colaboradores_painel(pesquisa):
+    padrao = _padrao(pesquisa)
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT u.id, u.nome, u.email, e.descricao
+            FROM utilizador u
+            LEFT JOIN estado e ON e.id = u.id_estado
+            WHERE u.id_tipo_utilizador = 2
+              AND (u.nome ILIKE %s OR u.email ILIKE %s)
+            ORDER BY u.nome
+        """, [padrao, padrao])
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'nome': linha[1],
+            'email': linha[2],
+            'estado': linha[3],
+        }
+        for linha in linhas
+    ]
+
+
+# ==============================================================
+# OPERAÇÕES COMPOSTAS (várias tabelas numa só transação)
+# ==============================================================
+
+def registar_cliente(nome, email, telefone, nif, password, confirmar_password, moradas):
+    """Auto-registo de um cliente: fica Pendente até o administrador aprovar.
+    Devolve o id do utilizador. Levanta ValueError com a mensagem a mostrar."""
+    nome = limpar(nome)
+    email = limpar(email)
+    telefone = limpar(telefone)
+    nif = limpar(nif)
+    password = password or ''
+    confirmar_password = confirmar_password or ''
+
+    validar_nome(nome)
+    validar_email(email)
+    validar_telefone(telefone)
+    validar_nif(nif)
+    validar_password(password, confirmar_password)
+    moradas = validar_moradas(moradas)
+
+    if obter_utilizador_por_email(email) is not None:
+        raise ValueError('Já existe uma conta registada com este email.')
+
+    if nif_existe(nif):
+        raise ValueError('Já existe um cliente registado com este NIF.')
+
+    try:
+        # Utilizador + cliente + moradas: ou fica tudo gravado, ou nada.
+        with transaction.atomic():
+            id_utilizador = inserir_utilizador(
+                nome, email, password, None, TIPO_CLIENTE, ESTADO_PENDENTE
+            )
+            id_cliente = inserir_cliente(nome, nif, telefone, None, id_utilizador)
+
+            for morada in moradas:
+                inserir_morada(nome, morada, id_cliente)
+    except IntegrityError:
+        raise ValueError('Já existe uma conta com estes dados.')
+
+    return id_utilizador
+
+
+def _password_temporaria():
+    alfabeto = string.ascii_letters + string.digits
+    return ''.join(secrets.choice(alfabeto) for _ in range(12))
+
+
+def criar_utilizador_admin(tipo, nome, email, telefone='', nif='', morada=''):
+    """O administrador cria um cliente ou um colaborador já ativo.
+    Devolve (id_utilizador, palavra-passe temporária).
+    Levanta ValueError com a mensagem a mostrar."""
+    tipo = limpar(tipo)
+
+    if tipo not in ('cliente', 'colaborador'):
+        raise ValueError('Tipo de utilizador inválido.')
+
+    nome = limpar(nome)
+    email = limpar(email)
+
+    validar_nome(nome)
+    validar_email(email)
+
+    if tipo == 'cliente':
+        telefone = limpar(telefone)
+        nif = limpar(nif)
+        moradas = validar_moradas([morada])
+
+        validar_telefone(telefone)
+        validar_nif(nif)
+
+        if nif_existe(nif):
+            raise ValueError('Já existe um cliente registado com este NIF.')
+
+    if obter_utilizador_por_email(email) is not None:
+        raise ValueError('Já existe um utilizador registado com este email.')
+
+    password = _password_temporaria()
+
+    try:
+        with transaction.atomic():
+            id_utilizador = inserir_utilizador(
+                nome,
+                email,
+                password,
+                None,
+                TIPO_CLIENTE if tipo == 'cliente' else TIPO_COLABORADOR,
+                ESTADO_ATIVO
+            )
+
+            if tipo == 'cliente':
+                id_cliente = inserir_cliente(
+                    nome, nif, telefone, timezone.now(), id_utilizador
+                )
+                inserir_morada(nome, moradas[0], id_cliente)
+    except IntegrityError:
+        raise ValueError('Já existe um utilizador com estes dados.')
+
+    return id_utilizador, password
+
+
+def atualizar_password(id_utilizador, nova_password):
+    """Guarda a nova palavra-passe (sempre com hash)."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE utilizador
+            SET password_hash = %s
+            WHERE id = %s
+        """, [make_password(nova_password), id_utilizador])
+        return cursor.rowcount
+
+
+def obter_id_cliente_por_utilizador(id_utilizador):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT id FROM cliente WHERE id_utilizador = %s", [id_utilizador])
+        linha = cursor.fetchone()
+        return linha[0] if linha else None

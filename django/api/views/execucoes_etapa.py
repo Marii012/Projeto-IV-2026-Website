@@ -2,12 +2,11 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from laboratorio.database.execucao_etapa import (
+from api.basedados import (
     listar_execucoes_etapa,
     obter_execucao_etapa,
     encaminhar_etapa
 )
-
 
 # Listar execuções
 @api_view(['GET'])

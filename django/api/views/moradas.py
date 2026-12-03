@@ -1,17 +1,17 @@
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
 from django.http import Http404
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from api.permissions import ApenasAdministrador
-
-from laboratorio.database.morada import listar_moradas
-from laboratorio.database.morada import obter_morada
-from laboratorio.database.morada import inserir_morada
-from laboratorio.database.morada import atualizar_morada
-from laboratorio.database.morada import eliminar_morada
-
-from laboratorio.database.cliente import obter_cliente
+from api.basedados import (
+    atualizar_morada,
+    eliminar_morada,
+    inserir_morada,
+    listar_moradas,
+    obter_cliente,
+    obter_morada,
+)
 
 
 @api_view(['GET'])

@@ -1,19 +1,20 @@
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
 from django.http import Http404
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
-from laboratorio.database.pedido_trabalho import (
-    listar_pedidos_trabalho,
-    obter_pedido_trabalho,
-    listar_pedidos_trabalho_cliente,
-    obter_pedido_trabalho_cliente,
+from api.basedados import (
     assumir_etapa,
     colocar_em_espera,
     colocar_em_prova,
+    concluir_trabalho,
     finalizar_etapa,
-    concluir_trabalho 
+    listar_pedidos_trabalho,
+    listar_pedidos_trabalho_cliente,
+    obter_pedido_trabalho,
+    obter_pedido_trabalho_cliente,
 )
+
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -105,8 +106,6 @@ def assumir(request, id):
 
     except Exception as erro:
         return Response({'erro': str(erro)}, status=400)
-
-    return Response(resultado)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

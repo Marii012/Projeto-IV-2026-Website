@@ -64,7 +64,15 @@ API_URL = 'http://127.0.0.1:8000/api'
 API_TIMEOUT = 10
 
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'api.authentication.AutenticacaoSessao',
-    ],
+    # Só tokens (Bearer). Não se aceitam cookies na API.
+    'DEFAULT_AUTHENTICATION_CLASSES': ['api.authentication.AutenticacaoToken'],
+    # Por defeito é preciso estar autenticado (login e registo dizem AllowAny).
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    # A API só fala JSON (nada de formulários nem do ecrã de testes do DRF).
+    'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser'],
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
 }
+
+# Onde o site encontra a API (a mesma app Django, em /api/).
+API_URL = os.environ.get('API_URL', 'http://127.0.0.1:8000/api')
+API_TIMEOUT = 10

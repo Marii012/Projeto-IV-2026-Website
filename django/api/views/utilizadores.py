@@ -1,17 +1,22 @@
-from rest_framework.decorators import api_view
-from rest_framework.response import Response
 from django.http import Http404
-
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
-from api.permissions import ApenasAdministrador
-from rest_framework.decorators import permission_classes
+from rest_framework.response import Response
 
-from laboratorio.database.utilizador import listar_utilizadores
-from laboratorio.database.utilizador import obter_utilizador
-from laboratorio.database.utilizador import inserir_utilizador
-from laboratorio.database.utilizador import atualizar_utilizador
-from laboratorio.database.utilizador import eliminar_utilizador
-from laboratorio.database.utilizador import obter_utilizador_por_email
+from api.permissions import ApenasAdministrador
+from api.basedados import (
+    atualizar_utilizador,
+    contar_utilizadores,
+    criar_utilizador_admin,
+    eliminar_utilizador,
+    inserir_utilizador,
+    limpar,
+    listar_clientes_painel,
+    listar_colaboradores_painel,
+    listar_utilizadores,
+    obter_utilizador,
+    obter_utilizador_por_email,
+)
 
 
 @api_view(['GET'])
@@ -160,3 +165,58 @@ def eliminar(request, id):
     return Response({
         'mensagem': 'Utilizador eliminado com sucesso.'
     }, status=200)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def painel(request):
+    """Dados da página de utilizadores do administrador.
+
+    Query: ?tipo=clientes|colaboradores&pesquisa=texto
+    """
+    tipo = (
+        'colaboradores'
+        if request.query_params.get('tipo') == 'colaboradores'
+        else 'clientes'
+    )
+    pesquisa = limpar(request.query_params.get('pesquisa'))
+
+    if tipo == 'colaboradores':
+        utilizadores = listar_colaboradores_painel(pesquisa)
+    else:
+        utilizadores = listar_clientes_painel(pesquisa)
+
+    total_clientes, total_colaboradores = contar_utilizadores()
+
+    return Response({
+        'tipo': tipo,
+        'total_clientes': total_clientes,
+        'total_colaboradores': total_colaboradores,
+        'utilizadores': utilizadores
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def criar_admin(request):
+    """O administrador cria um cliente ou um colaborador já ativo.
+    Devolve uma palavra-passe temporária para entregar à pessoa."""
+    dados = request.data
+
+    try:
+        id_utilizador, password = criar_utilizador_admin(
+            tipo=dados.get('tipo'),
+            nome=dados.get('nome'),
+            email=dados.get('email'),
+            telefone=dados.get('telefone'),
+            nif=dados.get('nif'),
+            morada=dados.get('morada'),
+        )
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+
+    return Response({
+        'mensagem': 'Utilizador criado com sucesso.',
+        'id': id_utilizador,
+        'password_temporaria': password
+    }, status=201)
