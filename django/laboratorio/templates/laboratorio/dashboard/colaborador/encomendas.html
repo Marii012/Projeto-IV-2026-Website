@@ -1,0 +1,125 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/colaborador/encomendas.css' %}">
+
+<link rel="stylesheet" href="{% static 'laboratorio/css/components/modal.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+
+    <!-- Separadores e botão Criar -->
+    <div class="encomendas-tabs-container">
+
+        <div class="encomendas-tabs">
+            <a href="#" class="encomendas-tab active" data-tab="encomendas">
+                Encomendas (0)
+            </a>
+        
+            <a href="#" class="encomendas-tab" data-tab="trabalhos">
+                Meus trabalhos (0)
+            </a>
+        </div>
+
+        <button type="button" class="encomendas-btn-criar" id="btnAbrirModalCriar">
+            <i class="bi bi-plus-lg"></i>
+            Criar
+        </button>
+
+    </div>
+
+    <!-- Pesquisa e filtro -->
+    <div class="encomendas-filtros">
+
+        <div class="encomendas-search">
+            <i class="bi bi-search"></i>
+            <input
+                type="search"
+                maxlength="100"
+                placeholder="Pesquisar encomendas..."
+            >
+        </div>
+
+        <div class="encomendas-filter-wrapper">
+            <select class="encomendas-estado" aria-label="Filtrar por estado">
+                <option>Todos os estados</option>
+            </select>
+            <i class="bi bi-chevron-down encomendas-filter-arrow" aria-hidden="true"></i>
+        </div>
+
+    </div>
+
+    <!-- Lista de encomendas -->
+    <div class="encomendas-lista">
+    
+        {% for encomenda in encomendas %}
+        <article class="encomenda-card">
+    
+            <div class="encomenda-info">
+    
+                <div class="encomenda-topo">
+                    <span class="encomenda-referencia">
+                        {{ encomenda.referencia }}
+                    </span>
+    
+                    <span class="encomenda-estado">
+                        {{ encomenda.estado }}
+                    </span>
+                </div>
+    
+                <h3 class="encomenda-cliente">
+                    {{ encomenda.cliente }}
+                </h3>
+    
+                <p class="encomenda-tipo">
+                    {{ encomenda.tipo_trabalho }}
+                </p>
+    
+                <div class="encomenda-detalhes">
+                    <span>
+                        <strong>{{ encomenda.quantidade }}</strong> peças
+                    </span>
+    
+                    <span class="encomenda-prazo">
+                        Prazo: {{ encomenda.prazo }}
+                    </span>
+                </div>
+    
+            </div>
+    
+            <div class="encomenda-icone">
+                <i class="bi bi-box-seam"></i>
+            </div>
+    
+        </article>
+        {% endfor %}
+    
+        <!-- Mensagem sem encomendas -->
+        <div class="encomendas-empty" id="semEncomendas"
+             {% if encomendas %}style="display: none;"{% endif %}>
+            <i class="bi bi-inbox"></i>
+            <h3>Sem encomendas</h3>
+            <p>Ainda não existem encomendas para apresentar.</p>
+        </div>
+    
+        <!-- Mensagem sem trabalhos -->
+        <div class="encomendas-empty" id="semTrabalhos" style="display: none;">
+            <i class="bi bi-inbox"></i>
+            <h3>Sem trabalhos</h3>
+            <p>Ainda não existem trabalhos associados.</p>
+        </div>
+    
+    </div>
+
+</div>
+
+{% include 'laboratorio/components/modal.html' %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'laboratorio/js/components/modal.js' %}"></script>
+<script src="{% static 'laboratorio/js/dashboard/colaborador/encomendas.js' %}"></script>
+{% endblock %}

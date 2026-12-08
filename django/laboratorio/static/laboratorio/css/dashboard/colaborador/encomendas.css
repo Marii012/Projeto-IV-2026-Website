@@ -1,0 +1,384 @@
+/* =========================================
+   ENCOMENDAS DO COLABORADOR
+========================================= */
+
+/* Cabeçalho */
+.encomendas-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+}
+
+.encomendas-kicker {
+    margin: 0 0 8px;
+    color: #B28D38;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.encomendas-heading {
+    margin: 0;
+    color: #1B1B1B;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(1.7rem, 3vw, 2.2rem);
+    font-weight: 700;
+}
+
+.encomendas-description {
+    margin: 8px 0 0;
+    color: #77736B;
+    font-size: 14px;
+}
+
+/* Botão criar */
+.encomendas-btn-criar {
+    font-family: 'Outfit', sans-serif;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 17px;
+    border: 0;
+    background: #dbb956;
+    color: #242424;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-decoration: none;
+    text-transform: uppercase;
+    transition: background 0.2s ease;
+}
+
+.encomendas-btn-criar .bi-plus-lg {
+    font-size: 15px;
+    font-weight: 800;
+    margin-right: 2px;
+    -webkit-text-stroke: 0.5px;
+}
+
+.encomendas-btn-criar:hover {
+    background: #d7ab43;
+}
+
+/* Separadores */
+.encomendas-tabs {
+    font-family: 'Outfit', sans-serif;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    border-bottom: 1px solid #E8E1D2;
+    margin-bottom: 24px;
+    text-transform: uppercase;
+}
+
+.encomendas-tab {
+    letter-spacing: 0.06em;
+    position: relative;
+    padding: 0 0 13px;
+    color: #5b5b5b;
+    font-size: 14px;
+    font-weight: 400;
+    text-decoration: none;
+    transition: color 0.3s ease, letter-spacing 0.3s ease;
+}
+
+.encomendas-tab:hover {
+    color: #161512;
+}
+
+.encomendas-tab.active {
+    color: #9A7A32;
+    font-weight: 400;
+}
+
+.encomendas-tab.active::after {
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 2px;
+    background: #B28D38;
+    content: "";
+    opacity: 1;
+    animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes linhaAparecer {
+    from {
+        opacity: 0;
+        transform: scaleX(0.7);
+    }
+
+    to {
+        opacity: 1;
+        transform: scaleX(1);
+    }
+}
+
+/* Pesquisa e filtro */
+.encomendas-filtros {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.encomendas-search {
+    font-family: 'Outfit', sans-serif;
+    position: relative;
+    flex: 1;
+    max-width: 460px;
+}
+
+.encomendas-search i {
+    position: absolute;
+    top: 50%;
+    left: 15px;
+    color: #938D80;
+    transform: translateY(-50%);
+}
+
+.encomendas-search input {
+    width: 200%;
+    height: 44px;
+    padding: 0 15px 0 42px;
+    border: 1px solid #E6DEC8;
+    background: #FFFFFF;
+    color: #2B2A27;
+    font-size: 14px;
+    outline: none;
+}
+
+.encomendas-search input:focus {
+    border-color: #B28D38;
+    box-shadow: 0 0 0 3px rgba(178, 141, 56, 0.10);
+}
+
+.encomendas-estado {
+    font-family: 'Outfit', sans-serif;
+    width: 220px;
+    height: 44px;
+    padding: 0 38px 0 14px;
+    border: 1px solid #E6DEC8;
+    background-color: #FFFFFF;
+    color: #2B2A27;
+    font-size: 14px;
+    outline: none;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.encomendas-filter-wrapper {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.encomendas-filter-arrow {
+    position: absolute;
+    right: 14px;
+    color: #B28D38;
+    font-size: 13px;
+    pointer-events: none;
+    transition: transform 0.25s ease;
+}
+
+.encomendas-estado:hover {
+    border-color: #C9A84C;
+}
+
+.encomendas-estado:focus {
+    border-color: #C9A84C;
+    box-shadow: 0 0 0 2px rgba(201, 168, 76, 0.12);
+}
+
+/* Lista vazia */
+.encomendas-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 230px;
+    padding: 35px 20px;
+    border: 1px dashed #DED5C1;
+    border-radius: 12px;
+    background: #FFFFFF;
+    text-align: center;
+}
+
+.encomendas-empty i {
+    margin-bottom: 14px;
+    color: #B28D38;
+    font-size: 32px;
+}
+
+.encomendas-empty h3 {
+    margin: 0 0 7px;
+    color: #292720;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.encomendas-empty p {
+    margin: 0;
+    color: #817D74;
+    font-size: 14px;
+}
+
+/* Responsividade */
+@media (max-width: 768px) {
+    .encomendas-header {
+        align-items: flex-start;
+        gap: 16px;
+    }
+
+    .encomendas-filtros {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .encomendas-search,
+    .encomendas-estado {
+        width: 100%;
+        max-width: none;
+    }
+}
+
+
+/* Lista de encomendas */
+.encomendas-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.encomenda-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    padding: 22px 24px;
+    background: #FFFFFF;
+    border: 1px solid #EAE4D7;
+    border-radius: 12px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.encomenda-card:hover {
+    border-color: #C0A02E;
+    box-shadow: 0 4px 14px rgba(27, 27, 27, 0.05);
+}
+
+.encomenda-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.encomenda-topo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 9px;
+}
+
+.encomenda-referencia {
+    color: #A48632;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+.encomenda-estado {
+    padding: 5px 10px;
+    border-radius: 20px;
+    background: #F4EEDC;
+    color: #8A7028;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.encomenda-cliente {
+    margin: 0 0 5px;
+    color: #24231F;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.encomenda-tipo {
+    margin: 0 0 15px;
+    color: #77736B;
+    font-size: 13px;
+}
+
+.encomenda-detalhes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    color: #555148;
+    font-size: 13px;
+}
+
+.encomenda-detalhes strong {
+    color: #24231F;
+    font-size: 15px;
+}
+
+.encomenda-prazo {
+    color: #77736B;
+}
+
+.encomenda-icone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 58px;
+    height: 58px;
+    border-radius: 12px;
+    background: #F7F3E9;
+    color: #B28D38;
+    font-size: 26px;
+}
+
+@media (max-width: 576px) {
+    .encomenda-card {
+        padding: 17px;
+    }
+
+    .encomenda-detalhes {
+        gap: 10px;
+        flex-direction: column;
+    }
+}
+
+/* Separadores + botão Criar */
+.encomendas-tabs-container {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+.encomendas-tabs-container .encomendas-tabs {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+@media (max-width: 576px) {
+    .encomendas-tabs-container {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

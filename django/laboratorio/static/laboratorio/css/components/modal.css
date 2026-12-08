@@ -1,0 +1,852 @@
+/* Backdrop e caixa da modal */
+.modal-backdrop-encomenda {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1050;
+    padding: 1rem;
+}
+
+.modal-backdrop-encomenda.is-open {
+    display: flex;
+}
+
+.modal-box-encomenda {
+    font-family: 'Outfit', sans-serif;
+    background: #ffffff;
+    width: 100%;
+    max-width: 900px;
+    max-height: 92vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+/* Cabeçalho */
+.modal-header-encomenda {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 1.5rem 2rem 1rem;
+}
+
+.modal-kicker {
+    font-size: 0.60rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #b5944b;
+    display: block;
+    margin-left: 0.1rem;
+}
+
+.modal-title-encomenda {
+    margin: 0.25rem 0 0;
+    font-family: Georgia, serif;
+    font-size: 1.4rem;
+    color: #2b261d;
+}
+
+.modal-close-btn {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    line-height: 1;
+    color: #6c6558;
+    cursor: pointer;
+}
+
+/* Barra de etapas */
+.modal-steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+    padding: 0 2rem 1.5rem;
+}
+
+.modal-step-bar {
+    height: 3px;
+    background: #e8dec8;
+}
+
+.modal-step-bar.active {
+    background: #b5944b;
+}
+
+/* Corpo e campos */
+.modal-body-encomenda {
+    padding: 0 3rem 1.5rem;
+}
+
+.passo-oculto {
+    display: none !important;
+}
+
+.campo-grupo {
+    margin-bottom: 1.1rem;
+}
+
+.campo-grupo.sem-margem {
+    margin-bottom: 0;
+}
+
+.campo-label {
+    display: block;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #8c7a52;
+    margin-bottom: 0.4rem;
+}
+
+.campo-input,
+.campo-select {
+    width: 100%;
+    padding: 0.7rem 0.9rem;
+    border: 1px solid #dfd5be;
+    background: #ffffff;
+    font-size: 0.95rem;
+    color: #2b261d;
+}
+
+.campo-input:-webkit-autofill,
+.campo-input:-webkit-autofill:hover,
+.campo-input:-webkit-autofill:focus,
+.campo-input:-webkit-autofill:active,
+.campo-input:autofill,
+.campo-input:autofill:hover,
+.campo-input:autofill:focus,
+.campo-input:autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+    box-shadow: 0 0 0 1000px #ffffff inset;
+    -webkit-text-fill-color: #2b261d !important;
+    caret-color: #2b261d;
+    transition: background-color 9999s ease-in-out 0s;
+}
+
+.campo-select-wrapper {
+    position: relative;
+}
+
+.campo-select {
+    padding-right: 2.4rem;
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+}
+
+.campo-select-arrow {
+    position: absolute;
+    top: 50%;
+    right: 0.9rem;
+    color: #b28d38;
+    font-size: 13px;
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+.campo-input:focus,
+.campo-select:focus {
+    outline: none;
+    border-color: #b5944b;
+}
+
+.dropdown-cor {
+    position: relative;
+    width: 100%;
+}
+
+.campo-cor-real {
+    display: none;
+}
+
+.dropdown-cor-btn {
+    width: 100%;
+    min-height: 43px;
+    padding: 0.7rem 0.9rem;
+    border: 1px solid #dfd5be;
+    background: #ffffff;
+    color: #2b261d;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+.dropdown-cor-lista {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    width: 100%;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid #dfd5be;
+    background: #ffffff;
+    z-index: 30;
+    box-shadow: 0 8px 18px rgba(43, 38, 29, 0.12);
+}
+
+.dropdown-cor.aberto .dropdown-cor-lista {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+}
+
+.dropdown-cor-lista button {
+    min-height: 36px;
+    border: none;
+    background: #ffffff;
+    color: #5c5446;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+.dropdown-cor-lista button.active {
+    background: #f5efe0;
+    color: #b5944b;
+}
+
+/* Sexo e Idade */
+.linha-sexo-idade {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 1.25rem;
+    align-items: end;
+}
+
+.sexo-opcoes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+}
+
+.sexo-btn {
+    padding: 0.7rem 0.5rem;
+    border: 1px solid #dfd5be;
+    background: #ffffff;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #5c5446;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.sexo-btn:hover:not(.active) {
+    border-color: #b5944b;
+    background: #faf7ef;
+    color: #b5944b;
+}
+
+.sexo-btn.active {
+    border-color: #b5944b;
+    background: #f5efe0;
+    color: #b5944b;
+    font-weight: 600;
+}
+
+/* Rodapé */
+.modal-footer-encomenda {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.25rem 2rem;
+    border-top: 1px solid #ece4d3;
+}
+
+.btn-cancelar-modal {
+    padding: 0.7rem 1.5rem;
+    border: 1px solid #dfd5be;
+    background: transparent;
+    color: #8c7a52;
+    letter-spacing: 0.1em;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.btn-seguinte-modal {
+    padding: 0.75rem 1.6rem;
+    border: none;
+    background: #dfd3b2;
+    color: #ffffff;
+    letter-spacing: 0.1em;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    cursor: pointer;
+    margin-left: auto;
+}
+
+/* Responsividade */
+@media (max-width: 640px) {
+    .linha-sexo-idade {
+        grid-template-columns: 1fr;
+    }
+}
+
+.btn-seguinte-modal:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* Trabalhos - Passo 2 */
+.secao-trabalhos-titulo {
+    display: block;
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #b5944b;
+    margin-bottom: 0.9rem;
+}
+
+.trabalho-card {
+    border: 1px solid #ece3ce;
+    background: #e2c87a07;
+    margin-bottom: 1.25rem;
+}
+
+.trabalho-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 1.35rem;
+    border-bottom: 1px solid #ece3ce;
+}
+
+.trabalho-card-titulo {
+    margin: 0;
+    font-family: Georgia, serif;
+    font-size: 1.15rem;
+    font-weight: 400;
+    color: #2b261d;
+}
+
+.btn-remover-trabalho {
+    background: none;
+    border: none;
+    font-size: 1.3rem;
+    line-height: 1;
+    color: #8c7a52;
+    cursor: pointer;
+}
+
+.trabalho-card-body {
+    padding: 1.25rem 1.35rem;
+}
+
+.resumo-encomenda {
+    display: grid;
+    gap: 1.5rem;
+}
+
+.resumo-encomenda-cabecalho,
+.resumo-trabalho {
+    border: 1px solid #ece3ce;
+    padding: 1.5rem;
+}
+
+.resumo-kicker {
+    display: block;
+    margin-bottom: 0.6rem;
+    color: #b5944b;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.resumo-encomenda-cabecalho h3 {
+    margin: 0 0 0.35rem;
+    color: #2b261d;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.resumo-encomenda-cabecalho p,
+.resumo-trabalho p {
+    margin: 0.3rem 0 0;
+    color: #6c6558;
+    font-size: 0.9rem;
+}
+
+.resumo-encomenda-cabecalho .resumo-texto-secundario,
+.resumo-trabalho .resumo-texto-secundario,
+.resumo-trabalho .resumo-material {
+    color: #8c7a6a;
+}
+
+.resumo-lista-trabalhos {
+    display: grid;
+    gap: 1.5rem;
+}
+
+.resumo-trabalho-cabecalho {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.resumo-trabalho-cabecalho h3 {
+    margin: 0;
+    color: #2b261d;
+    font-family: Georgia, serif;
+    font-size: 1.15rem;
+    font-weight: 400;
+}
+
+.resumo-natureza {
+    color: #b5944b;
+    font-size: 0.85rem;
+}
+
+.resumo-trabalho .resumo-servicos {
+    color: #2b261d;
+    font-size: 1rem;
+}
+
+.servicos-opcoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.servico-btn {
+    padding: 0.65rem 0.95rem;
+    border: 1px solid #dfd5be;
+    background: #ffffff;
+    font-size: 0.85rem;
+    color: #5c5446;
+    cursor: pointer;
+}
+
+.servico-btn.active {
+    border-color: #b5944b;
+    background: #f5efe0;
+    color: #b5944b;
+    font-weight: 600;
+}
+
+.linha-dupla {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+}
+
+.linha-tripla {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.campos-material-fisico {
+    margin-top: 1rem;
+}
+
+.escolha-dupla {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.65rem;
+}
+
+.escolha-btn {
+    padding: 0.72rem 0.75rem;
+    border: 1px solid #dfd5be;
+    background: #ffffff;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #5c5446;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.escolha-btn:hover:not(.active) {
+    border-color: #b5944b;
+    background: #faf7ef;
+    color: #b5944b;
+}
+
+.escolha-btn.active {
+    border-color: #b5944b;
+    background: #f5efe0;
+    color: #b5944b;
+    font-weight: 600;
+}
+
+.linha-anexos {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+    margin: 1.1rem 0;
+}
+
+.btn-anexo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 45px;
+    width: 100%;
+    padding: 0.6rem 1.1rem;
+    border: 1px solid #dfd5be;
+    background: #ffffff;
+    text-transform: uppercase;
+    color: #b5944b;
+    font-size: 0.82rem;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.btn-anexo:hover {
+    border-color: #b5944b;
+    background: #faf7ef;
+}
+
+.input-anexo {
+    display: none;
+}
+
+.anexo-nome {
+    display: block;
+    min-height: 1.1rem;
+    margin-top: 0.45rem;
+    color: #6c6558;
+    font-size: 0.75rem;
+}
+
+.anexo-preview {
+    display: grid;
+    gap: 0.45rem;
+    margin-top: 0.6rem;
+}
+
+.anexo-preview-ficheiros {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+}
+
+.anexo-preview-ficheiro {
+    position: relative;
+    min-width: 0;
+    border: 1px solid #e6decb;
+    background: #ffffff;
+}
+
+.anexo-preview-ficheiro.foto {
+    aspect-ratio: 1;
+    overflow: hidden;
+}
+
+.anexo-preview-ficheiro.foto img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+}
+
+.anexo-preview-ficheiro.lista {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 48px;
+    padding: 0.55rem 2.1rem 0.55rem 0.65rem;
+}
+
+.anexo-preview-nome {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #5c5446;
+    font-size: 0.72rem;
+}
+
+.anexo-remover {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.35rem;
+    width: 25px;
+    height: 25px;
+    border: 1px solid #dfd5be;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #8c7a52;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.anexo-preview-ficheiro.lista .anexo-remover {
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.anexo-remover:hover {
+    border-color: #b5944b;
+    color: #b5944b;
+    background: #faf7ef;
+}
+
+.anexo-erro {
+    color: #a83f3f;
+    font-size: 0.72rem;
+    line-height: 1.35;
+}
+
+.dentes-ajuda {
+    margin: 0 0 0.85rem;
+    font-size: 0.88rem;
+    color: #6c6558;
+}
+
+.dentes-arcada {
+    margin-bottom: 1rem;
+}
+
+.dentes-arcada.sem-margem {
+    margin-bottom: 0;
+}
+
+.arcada-label {
+    display: block;
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #8c7a52;
+    margin-bottom: 0.45rem;
+}
+
+.dentes-grelha {
+    display: grid;
+    grid-template-columns: repeat(16, 1fr);
+    gap: 0.20rem;
+}
+
+.dente-btn {
+    width: 45px;
+    padding: 0.8rem 0.3rem;
+    border: 1px solid #e6decb;
+    background: #ffffff;
+    font-size: 0.70rem;
+    color: #5c5446;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.dente-btn:hover:not(.active) {
+    border-color: #b5944b;
+    background: #faf7ef;
+    color: #b5944b;
+}
+
+.dente-btn.active {
+    border-color: #b5944b;
+    background: #b5944b;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.adicionar-trabalho-container {
+    display: flex;
+    justify-content: center;
+    padding: 0.5rem 0 0.25rem;
+}
+
+.btn-adicionar-trabalho {
+    padding: 0.75rem 1.5rem;
+    border: 1px solid #dfd5be;
+    background: #ffffff;
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #b5944b;
+    cursor: pointer;
+}
+
+.btn-adicionar-trabalho:hover:not(:disabled) {
+    border-color: #b5944b;
+    background: #faf7ef;
+}
+
+.btn-adicionar-trabalho:disabled,
+.btn-adicionar-trabalho.limite-atingido {
+    background: #f2f0eb;
+    color: #9b958a;
+    border-color: #e3ded2;
+    cursor: not-allowed;
+}
+
+.btn-voltar-modal {
+    padding: 0.7rem 1.4rem;
+    border: 1px solid #dfd5be;
+    background: #ffffff;
+    color: #5c5446;
+    letter-spacing: 0.1em;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+@media (max-width: 768px) {
+    .linha-dupla {
+        grid-template-columns: 1fr;
+    }
+
+    .linha-tripla {
+        grid-template-columns: 1fr;
+    }
+
+    .linha-anexos {
+        grid-template-columns: 1fr;
+    }
+
+    .dentes-grelha {
+        grid-template-columns: repeat(8, 1fr);
+    }
+}
+
+.btn-seguinte-modal {
+    background-color: #D1D1D1;
+    color: #777;
+    cursor: not-allowed;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.btn-seguinte-modal.valido {
+    background-color: #C0A02E;
+    color: #FFFFFF;
+    cursor: pointer;
+}
+
+.btn-seguinte-modal.valido:hover {
+    background-color: #A98C25;
+}
+
+/* Odontograma */
+.selecao-odontograma {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 15px;
+}
+
+.imagem-odontograma {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.imagem-odontograma img {
+    display: block;
+    width: 100%;
+    max-width: 750px;
+    height: auto;
+    object-fit: contain;
+}
+
+
+/* Dropdown de serviços */
+.dropdown-servicos {
+    position: relative;
+    width: 100%;
+}
+
+.dropdown-servicos-btn {
+    width: 100%;
+    min-height: 43px;
+    padding: 0.7rem 0.9rem;
+    background: #ffffff;
+    border: 1px solid #dfd5be;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #2b261d;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+.dropdown-servicos-lista {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    width: 100%;
+    background: #ffffff;
+    border: 1px solid #e6decb;
+    border-radius: 6px;
+    padding: 8px;
+    z-index: 20;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.dropdown-servicos.aberto .dropdown-servicos-lista {
+    display: block;
+}
+
+.dropdown-servicos-lista label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px;
+    cursor: pointer;
+    color: #5c5446;
+}
+
+.dropdown-servicos-lista label:hover {
+    background: #f8f5ed;
+}
+
+.dropdown-servicos-lista label.selecionado {
+    color: #5c5446;
+    background: #f8f5ed;
+    font-weight: 400;
+}
+
+/* Checkbox personalizada */
+.dropdown-servicos-lista input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+
+    width: 17px;
+    height: 17px;
+    min-width: 17px;
+
+    border: 1px solid #C0A02E;
+    border-radius: 3px;
+    background-color: #FFFFFF;
+
+    cursor: pointer;
+    display: grid;
+    place-content: center;
+}
+
+/* Checkbox selecionada */
+.dropdown-servicos-lista input[type="checkbox"]:checked {
+    background-color: #C0A02E;
+    border-color: #C0A02E;
+}
+
+/* Visto branco */
+.dropdown-servicos-lista input[type="checkbox"]:checked::after {
+    content: "";
+    width: 5px;
+    height: 9px;
+    border: solid #FFFFFF;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    margin-top: -2px;
+}
