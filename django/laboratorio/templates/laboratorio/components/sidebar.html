@@ -62,18 +62,25 @@
             {% elif tipo == 2 %}
 
                 <!-- COLABORADOR -->
-
+                
                 <a
                     class="nav-link {% if request.resolver_match.url_name == 'dashboard_colaborador' %}active{% endif %}"
                     href="{% url 'dashboard_colaborador' %}"
                 >
-                    <span class="nav-icon">◉</span>
+                    <span class="nav-icon">
+                        <i class="bi bi-grid-1x2"></i>
+                    </span>
                     <span>Dashboard</span>
                 </a>
-
-                <a class="nav-link" href="#">
-                    <span class="nav-icon">◎</span>
-                    <span>Área de trabalho</span>
+                
+                <a
+                    class="nav-link {% if request.resolver_match.url_name == 'encomendas_colaborador' %}active{% endif %}"
+                    href="{% url 'encomendas_colaborador' %}"
+                >
+                    <span class="nav-icon">
+                        <i class="bi bi-clipboard2"></i>
+                    </span>
+                    <span>Encomendas</span>
                 </a>
 
 
@@ -102,13 +109,17 @@
                 class="nav-link {% if request.resolver_match.url_name == 'notificacoes' %}active{% endif %}"
                 href="{% url 'notificacoes' %}"
             >
-                <span class="nav-icon">✉</span>
+                <span class="nav-icon">
+                    <i class="bi bi-bell"></i>
+                </span>
                 <span>Notificações</span>
 
                 {% if request.nao_lidas %}
                     <span class="badge rounded-pill bg-danger ms-auto">{{ request.nao_lidas }}</span>
                 {% endif %}
             </a>
+
+            {% if tipo != 2 %}
 
             <!-- ALTERAR PALAVRA-PASSE (todos os perfis) -->
 
@@ -120,6 +131,8 @@
                 <span>Alterar palavra-passe</span>
             </a>
 
+            {% endif %}
+        
         {% endwith %}
 
     </nav>

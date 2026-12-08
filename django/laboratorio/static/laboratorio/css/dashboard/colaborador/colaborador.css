@@ -1,0 +1,871 @@
+/* Área geral */
+
+.colab-dashboard {
+    width: 100%;
+}
+
+/* Cabeçalho */
+
+.colab-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 25px;
+    margin-bottom: 30px;
+}
+
+.colab-kicker {
+    margin: 0 0 10px;
+    color: #B28D38;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+}
+
+.colab-heading {
+    margin: 0;
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: clamp(1.7rem, 3vw, 2.2rem);
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.colab-subtitle {
+    max-width: 650px;
+    margin: 12px 0 0;
+    color: #8C8175;
+    font-size: 0.95rem;
+    line-height: 1.7;
+}
+
+.colab-header-date {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 15px;
+    padding-left: 20px;
+    border-left: 2px solid #C9A84C;
+}
+
+.colab-header-date span {
+    color: #B28D38;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+}
+
+.colab-header-date strong {
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+/* Indicadores */
+
+.colab-stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-bottom: 32px;
+}
+
+.colab-stat-card {
+    padding: 14px 20px;
+    min-height: 110px;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.25);
+    box-shadow: 0 4px 18px rgba(26, 20, 16, 0.035);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.colab-stat-content {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    height: 100%;
+}
+
+.colab-stat-info {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.colab-stat-label {
+    font-family: 'Outfit', sans-serif;
+    color: #B28D38;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.colab-stat-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 76px;
+    height: 76px;
+    color: #B28D38;
+    background: #F7F4EE;
+    font-size: 2.3rem;
+    flex-shrink: 0;
+}
+
+/* Disponíveis — dourado */
+.colab-stat-card:nth-child(1) .colab-stat-icon {
+    color: #B28D38;
+    background: #F7F4EE;
+}
+
+/* Em curso — azul */
+.colab-stat-card:nth-child(2) .colab-stat-icon {
+    color: #547A9E;
+    background: #EEF3F8;
+}
+
+/* Em espera — laranja */
+.colab-stat-card:nth-child(3) .colab-stat-icon {
+    color: #C18443;
+    background: #FAF2E9;
+}
+
+/* Concluídas hoje — verde */
+.colab-stat-card:nth-child(4) .colab-stat-icon {
+    color: #4F8061;
+    background: #EDF5EF;
+}
+
+.colab-stat-value {
+    margin: 0;
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 2.3rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.colab-stat-description {
+    color: #A3978B;
+    font-size: 0.75rem;
+    line-height: 1.5;
+}
+
+/* Grelha de conteúdo */
+
+.colab-content-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(260px, 0.9fr);
+    gap: 22px;
+    align-items: stretch;
+}
+
+/* Painéis */
+.colab-panel {
+    min-width: 0;
+    padding: 27px;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.25);
+    border-radius: 10px;
+    box-shadow: 0 4px 18px rgba(26, 20, 16, 0.035);
+}
+
+.colab-panel-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 15px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid rgba(201, 168, 76, 0.2);
+}
+
+.colab-panel-kicker {
+    margin: 0 0 8px;
+    color: #B28D38;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+}
+
+.colab-panel-title {
+    margin: 0 0 10px;
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.4rem;
+    font-weight: 600;
+}
+
+.colab-panel-text {
+    margin: 0;
+    color: #8C8175;
+    font-size: 0.85rem;
+    line-height: 1.7;
+}
+
+.colab-panel-count {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+    color: #8D6B24;
+    background: #F7F4EE;
+    border: 1px solid rgba(201, 168, 76, 0.25);
+    border-radius: 50%;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+/* Lista de trabalhos */
+
+.colab-work-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.colab-work-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 20px 0;
+    border-bottom: 1px solid rgba(201, 168, 76, 0.15);
+}
+
+.colab-work-item:last-child {
+    border-bottom: none;
+}
+
+.colab-work-info {
+    min-width: 0;
+}
+
+.colab-work-reference {
+    display: inline-block;
+    margin-bottom: 7px;
+    color: #B28D38;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+
+.colab-work-info h3 {
+    margin: 0 0 6px;
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.colab-work-info p {
+    margin: 0;
+    color: #8C8175;
+    font-size: 0.78rem;
+}
+
+.colab-work-status {
+    flex-shrink: 0;
+    padding: 7px 10px;
+    color: #8D6B24;
+    background: #F7F4EE;
+    border: 1px solid rgba(201, 168, 76, 0.3);
+    border-radius: 5px;
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+/* Estado vazio */
+
+.colab-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 230px;
+    padding: 30px 20px;
+    text-align: center;
+}
+
+.colab-empty-icon {
+    margin-bottom: 15px;
+    color: #C9A84C;
+    font-size: 2.3rem;
+}
+
+.colab-empty-state h3 {
+    margin: 0 0 9px;
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.colab-empty-state p {
+    max-width: 350px;
+    margin: 0;
+    color: #8C8175;
+    font-size: 0.82rem;
+    line-height: 1.7;
+}
+
+/* Acesso rápido */
+
+.colab-shortcuts {
+    display: flex;
+    flex-direction: column;
+}
+
+.colab-quick-links {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    margin-top: 20px;
+}
+
+.colab-quick-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 15px 16px;
+    color: #1A1410;
+    background: #F7F4EE;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.2s ease,
+                border-color 0.2s ease,
+                color 0.2s ease;
+}
+
+.colab-quick-link:hover {
+    color: #8D6B24;
+    background: #FFFFFF;
+    border-color: #C9A84C;
+}
+
+.colab-link-arrow {
+    color: #B28D38;
+    font-size: 1.1rem;
+    transition: transform 0.2s ease;
+}
+
+.colab-quick-link:hover .colab-link-arrow {
+    transform: translateX(4px);
+}
+
+/* Nota informativa */
+
+.colab-info-note {
+    margin-top: auto;
+    padding: 18px;
+    background: #F7F4EE;
+    border-left: 3px solid #C9A84C;
+}
+
+.colab-info-note span {
+    color: #B28D38;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+}
+
+.colab-info-note p {
+    margin: 9px 0 0;
+    color: #8C8175;
+    font-size: 0.78rem;
+    line-height: 1.7;
+}
+
+/* Rodapé */
+
+.colab-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 28px;
+    padding-top: 18px;
+    color: #8C8175;
+    border-top: 1px solid rgba(201, 168, 76, 0.25);
+    font-size: 0.78rem;
+}
+
+.colab-pagination {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.colab-pagination a,
+.colab-pagination span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid #E6DEC8;
+    border-radius: 4px;
+    color: #6b6860;
+    text-decoration: none;
+}
+
+.colab-pagination a:hover {
+    border-color: #C9A84C;
+    color: #9c7a22;
+}
+
+.colab-pagination .is-current {
+    border-color: #C9A84C;
+    background: #C9A84C;
+    color: #FFFFFF;
+}
+
+.colab-pagination .is-disabled {
+    color: #b8b2a7;
+}
+
+/* Responsividade */
+
+@media (max-width: 1100px) {
+    .colab-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .colab-content-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .colab-header {
+        flex-direction: column;
+    }
+
+    .colab-header-date {
+        margin-top: 0;
+    }
+
+    .colab-stats {
+        gap: 14px;
+    }
+
+    .colab-stat-card {
+        min-height: 130px;
+        padding: 19px;
+    }
+
+    .colab-panel {
+        padding: 22px;
+    }
+
+    .colab-heading {
+        font-size: 2rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .colab-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .colab-heading {
+        font-size: 1.75rem;
+    }
+
+    .colab-panel {
+        padding: 18px;
+    }
+
+    .colab-work-item {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+.colab-main-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    color: #1f2421;
+}
+
+.colab-section-header {
+    margin-bottom: 18px;
+}
+
+.colab-section-title {
+    margin: 0 0 16px;
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: clamp(1.3rem, 2.5vw, 1.7rem);
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+/* Barra de filtros e pesquisa */
+.colab-filters-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+/* Caixas dos filtros e pesquisa */
+.colab-filter-select,
+.colab-search-input,
+.colab-filter-submit {
+    font-family: 'Outfit', sans-serif;
+    height: 44px;
+    border: 1px solid #E6DEC8;
+    background: #FFFFFF;
+    color: #2B2A27;
+    font-size: 14px;
+    padding: 0 14px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.colab-filter-select:hover {
+    border-color: #C9A84C !important;
+}
+
+.colab-filter-submit {
+    border-color: #C9A84C;
+    background: #C9A84C;
+    color: #FFFFFF;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.colab-filter-submit:hover {
+    background: #B28D38;
+}
+
+.colab-search-input:hover {
+    border-color: #C9A84C !important;
+}
+
+/* Filtros */
+.colab-filter-wrapper {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.colab-filter-select {
+    border: 1px solid #E6DEC8 !important;
+    min-width: 170px;
+    width: 100%;
+    padding-right: 38px;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.colab-filter-select option {
+    background-color: #FFFFFF;
+    color: #2B2A27;
+    padding: 10px;
+}
+
+.colab-filter-select option:checked {
+    background-color: #F7F4EE;
+    color: #B28D38;
+}
+
+/* Seta dos filtros */
+.colab-filter-arrow {
+    position: absolute;
+    right: 14px;
+    color: #B28D38;
+    font-size: 13px;
+    pointer-events: none;
+    transition: transform 0.25s ease;
+}
+
+/* Pesquisa */
+.colab-search-box {
+    flex: 1;
+    min-width: 260px;
+    max-width: 420px;
+    margin-left: auto;
+}
+
+.colab-search-input {
+    width: 100%;
+    color: #4A4843;
+}
+
+/* Ao passar o rato */
+.colab-filter-select:hover {
+    border-color: #C9A84C;
+}
+
+/* Cartões de trabalho */
+.colab-cards-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.colab-job-card {
+    font-family: 'Outfit', sans-serif;
+    display: grid;
+    grid-template-columns: 1fr 1.08fr 0.8fr;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #ede6d3;
+    border-radius: 2px;
+    padding: 20px 24px;
+    gap: 0;
+    min-height: 190px;
+}
+
+/* Coluna esquerda */
+.colab-job-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding-right: 18px;
+    border-right: 1px solid #f0ead8;
+    height: 100%;
+}
+
+.colab-job-icon-box {
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    background: #f8f3e3;
+    color: #b7953f;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.colab-job-icon-box i {
+    font-size: 20px;
+}
+
+.colab-job-top-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.colab-job-ref {
+    font-size: 16px;
+    font-weight: 700;
+    color: #181a17;
+}
+
+.colab-status-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f4efe0;
+    color: #9b7a28;
+}
+
+.colab-job-subtitle {
+    margin: 4px 0 12px;
+    font-size: 13px;
+    color: #6b6860;
+}
+
+.colab-job-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 13px;
+    color: #4f4d47;
+}
+
+.colab-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.colab-meta-icon {
+    color: #b7953f;
+    font-size: 12px;
+}
+
+/* Coluna central */
+.colab-job-center {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 0 24px;
+    border-right: 1px solid #f0ead8;
+    height: 100%;
+}
+
+.colab-stage-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 4px 9px;
+    border-radius: 4px;
+    background: #f7f2e2;
+    color: #b18f38;
+    margin-bottom: 14px;
+}
+
+.colab-stage-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.colab-stage-number {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #c5a043;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.colab-stage-name {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: #181a17;
+}
+
+/* Coluna direita */
+.colab-job-right {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    padding-left: 24px;
+}
+
+.colab-right-info {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.colab-info-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.colab-info-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #2f2e2a;
+}
+
+.colab-info-icon {
+    color: #c5a043;
+    font-size: 12px;
+}
+
+.colab-info-value {
+    padding-left: 18px;
+    font-size: 12px;
+    color: #6b6860;
+}
+
+.colab-priority-pill {
+    display: inline-block;
+    align-self: flex-start;
+    margin-left: 18px;
+    margin-top: 2px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    width: fit-content;
+}
+
+.colab-priority-pill.is-alta {
+    background: #fdecec;
+    color: #d64545;
+}
+
+.colab-priority-pill.is-media {
+    background: #fdf4e3;
+    color: #c48824;
+}
+
+.colab-priority-pill.is-baixa {
+    background: #eef6ee;
+    color: #2f7d32;
+}
+
+.colab-btn-assume {
+    width: 100%;
+    height: 38px;
+    border: 1px solid #d5b664;
+    border-radius: 4px;
+    background: #ffffff;
+    color: #b79234;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.colab-btn-assume:hover {
+    background: #fbf7ec;
+    color: #9c7a22;
+}
+
+/* Responsividade */
+@media (max-width: 960px) {
+    .colab-job-card {
+        grid-template-columns: 1fr;
+    }
+
+    .colab-job-left,
+    .colab-job-center {
+        border-right: none;
+        border-bottom: 1px solid #f0ead8;
+        padding: 0 0 16px;
+    }
+
+    .colab-job-right {
+        padding-left: 0;
+    }
+}
+
+@media (max-width: 600px) {
+    .colab-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .colab-footer {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

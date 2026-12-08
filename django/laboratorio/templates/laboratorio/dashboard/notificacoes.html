@@ -1,0 +1,90 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/colaborador/encomendas.css' %}">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/notificacoes.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+
+    <div class="encomendas-tabs-container">
+        <div class="encomendas-tabs">
+            <span class="encomendas-tab active">
+                Notificações ({{ notificacoes|length }})
+            </span>
+        </div>
+    </div>
+
+    <!-- Pesquisa e filtro -->
+    <div class="encomendas-filtros">
+
+        <div class="encomendas-search">
+            <i class="bi bi-search"></i>
+            <input
+                type="search"
+                id="pesquisaNotificacoes"
+                maxlength="100"
+                placeholder="Pesquisar notificações..."
+            >
+        </div>
+
+        <div class="encomendas-filter-wrapper">
+            <select class="encomendas-estado" id="filtroNotificacoes" aria-label="Filtrar notificações">
+                <option value="todas">Todas as notificações</option>
+                <option value="novos_trabalhos">Novos trabalhos</option>
+                <option value="trabalhos_atribuidos">Trabalhos atribuídos</option>
+                <option value="etapas_disponiveis">Etapas disponíveis</option>
+            </select>
+            <i class="bi bi-chevron-down encomendas-filter-arrow" aria-hidden="true"></i>
+        </div>
+
+    </div>
+
+    <!-- Lista de notificações -->
+    <div class="notificacoes-lista" id="listaNotificacoes">
+
+        {% for notificacao in notificacoes %}
+        <article class="notificacao-card"
+                 data-tipo="{{ notificacao.tipo }}"
+                 data-lida="{{ notificacao.lida|yesno:'true,false' }}">
+
+            <div class="notificacao-icone">
+                <i class="bi bi-bell"></i>
+            </div>
+
+            <div class="notificacao-info">
+
+                <div class="notificacao-topo">
+                    <h3>{{ notificacao.titulo }}</h3>
+
+                    {% if not notificacao.lida %}
+                    <span class="notificacao-nao-lida">Nova</span>
+                    {% endif %}
+                </div>
+
+                <p>{{ notificacao.mensagem }}</p>
+
+                <span class="notificacao-data">
+                    {{ notificacao.data|date:"d/m/Y H:i" }}
+                </span>
+
+            </div>
+
+        </article>
+        {% endfor %}
+
+        <!-- Sem notificações -->
+        <div class="encomendas-empty"
+             id="semNotificacoes"
+             {% if notificacoes %}style="display:none;"{% endif %}>
+            <i class="bi bi-bell-slash"></i>
+            <h3>Sem notificações</h3>
+            <p>Não existem notificações para apresentar.</p>
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}
