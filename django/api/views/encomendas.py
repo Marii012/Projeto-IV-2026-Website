@@ -14,7 +14,10 @@ from api.basedados import (
     obter_encomenda,
     obter_id_cliente_por_utilizador,
     recusar_encomenda,
+    listar_encomendas_resumo,
+    listar_trabalhos_da_encomenda,
 )
+    
 from api.permissions import AdministradorOuColaborador, ApenasAdministrador
 
 
@@ -203,3 +206,21 @@ def autorizar(request, id):
     except Exception as erro:
         # A 1.ª linha é a mensagem do RAISE EXCEPTION do procedimento.
         return Response({'erro': str(erro).split('\n')[0]}, status=400)
+
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def resumo(request):
+    """Encomendas com nomes (cliente, estado, tipos de trabalho) e o nº de trabalhos."""
+    return Response(listar_encomendas_resumo())
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def trabalhos_da_encomenda(request, id):
+    """Os trabalhos de uma encomenda, com o nome do tipo e do estado."""
+    if obter_encomenda(id) is None:
+        raise Http404('Encomenda não encontrada.')
+
+    return Response(listar_trabalhos_da_encomenda(id))

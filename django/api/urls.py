@@ -39,6 +39,8 @@ urlpatterns = [
     path('encomendas/criar/', encomendas.criar, name='api_criar_encomenda'),
     path('encomendas/<int:id>/recusar/', encomendas.recusar, name='api_recusar_encomenda'),
     path('encomendas/<int:id>/entregar/', encomendas.entregar, name='api_entregar_encomenda'),
+    path('encomendas/resumo/', encomendas.resumo, name='api_encomendas_resumo'),
+    path('encomendas/<int:id>/trabalhos/', encomendas.trabalhos_da_encomenda, name='api_trabalhos_da_encomenda'),
 
     # Pedido de Trabalho
     path('trabalhos/', pedidos_trabalhos.listar, name='api_trabalhos'),

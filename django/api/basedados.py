@@ -2093,3 +2093,82 @@ def obter_id_cliente_por_utilizador(id_utilizador):
         cursor.execute("SELECT id FROM cliente WHERE id_utilizador = %s", [id_utilizador])
         linha = cursor.fetchone()
         return linha[0] if linha else None
+
+
+# ==============================================================
+# ENCOMENDAS COM NOMES (para os dashboards): só leitura, com JOIN
+# ==============================================================
+
+def listar_encomendas_resumo():
+    """Cada encomenda com o nome do cliente, o nome do estado, os tipos de
+    trabalho e o nº de trabalhos (peças). Não altera nenhuma tabela."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT e.id, e.medico_nome, e.data_criacao, e.data_limite,
+                   e.prazo_dias_uteis, e.id_cliente,
+                   COALESCE(c.nome, e.cliente_nome_avulso) AS cliente_nome,
+                   e.id_estado, es.descricao AS estado,
+                   COUNT(pt.id) AS total_trabalhos,
+                   COALESCE(
+                       ARRAY_AGG(tt.descricao ORDER BY pt.id)
+                           FILTER (WHERE pt.id IS NOT NULL),
+                       ARRAY[]::text[]
+                   ) AS tipos_trabalho
+            FROM encomenda e
+            LEFT JOIN cliente c ON c.id = e.id_cliente
+            LEFT JOIN estado es ON es.id = e.id_estado
+            LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = e.id
+            LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+            GROUP BY e.id, e.medico_nome, e.data_criacao, e.data_limite,
+                     e.prazo_dias_uteis, e.id_cliente, c.nome,
+                     e.cliente_nome_avulso, e.id_estado, es.descricao
+            ORDER BY e.data_criacao DESC, e.id DESC
+        """)
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'medico_nome': linha[1],
+            'data_criacao': linha[2],
+            'data_limite': linha[3],
+            'prazo_dias_uteis': linha[4],
+            'id_cliente': linha[5],
+            'cliente_nome': linha[6],
+            'id_estado': linha[7],
+            'estado': linha[8],
+            'total_trabalhos': linha[9],
+            'tipos_trabalho': linha[10],
+        }
+        for linha in linhas
+    ]
+
+
+def listar_trabalhos_da_encomenda(id_encomenda):
+    """Os trabalhos de uma encomenda, com o nome do tipo e do estado."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT pt.id, pt.id_tipo_trabalho, tt.descricao,
+                   pt.id_estado, es.descricao,
+                   pt.cor, pt.dentes, pt.data_proxima_consulta
+            FROM pedido_trabalho pt
+            LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+            LEFT JOIN estado es ON es.id = pt.id_estado
+            WHERE pt.id_encomenda = %s
+            ORDER BY pt.id
+        """, [id_encomenda])
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'id_tipo_trabalho': linha[1],
+            'tipo_trabalho': linha[2],
+            'id_estado': linha[3],
+            'estado': linha[4],
+            'cor': linha[5],
+            'dentes': linha[6],
+            'data_proxima_consulta': linha[7],
+        }
+        for linha in linhas
+    ]
