@@ -1,6 +1,8 @@
 from functools import wraps
 
 from django.contrib import messages
+from django.contrib.messages import get_messages
+from django.core.paginator import Paginator
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.dateparse import parse_datetime
@@ -13,6 +15,22 @@ DASHBOARD_POR_TIPO = {
     2: 'dashboard_colaborador',
     3: 'dashboard_cliente',
 }
+
+
+def _mensagens_login(request):
+    """Devolve uma mensagem por texto no login e marca as mensagens como lidas."""
+    storage = get_messages(request)
+    mensagens = []
+    textos = set()
+
+    for mensagem in storage:
+        texto = str(mensagem)
+        if texto not in textos:
+            textos.add(texto)
+            mensagens.append(mensagem)
+
+    storage.used = True
+    return mensagens
 
 
 def _sessao_invalida(request, mensagem='A tua sessão já não é válida. Entra novamente.'):
@@ -87,6 +105,7 @@ def entrar(request):
             messages.error(request, erro.detalhe)
             return render(
                 request, 'laboratorio/auth/login.html',
+                {'mensagens_login': _mensagens_login(request)},
                 status=429 if erro.status == 429 else 200
             )
 
@@ -108,9 +127,17 @@ def entrar(request):
 
         request.session.flush()
         messages.error(request, 'Tipo de utilizador não reconhecido.')
-        return render(request, 'laboratorio/auth/login.html')
+        return render(
+            request,
+            'laboratorio/auth/login.html',
+            {'mensagens_login': _mensagens_login(request)}
+        )
 
-    return render(request, 'laboratorio/auth/login.html')
+    return render(
+        request,
+        'laboratorio/auth/login.html',
+        {'mensagens_login': _mensagens_login(request)}
+    )
 
 
 def registo(request):
@@ -179,9 +206,104 @@ def dashboard_admin(request):
 
 @requer_tipo(2)
 def dashboard_colaborador(request):
+    template = 'laboratorio/dashboard/colaborador/dashboard_colaborador.html'
+
+    try:
+        trabalhos = api('GET', '/trabalhos/', request)
+    except ApiError as erro:
+        messages.error(request, erro.detalhe)
+        return render(
+            request,
+            template,
+            {'erro_trabalhos': erro.detalhe},
+            status=502
+        )
+
+    if not isinstance(trabalhos, list):
+        detalhe = 'A resposta da API de trabalhos não tem um formato válido.'
+        messages.error(request, detalhe)
+        return render(
+            request,
+            template,
+            {'erro_trabalhos': detalhe},
+            status=502
+        )
+
+    tipos_trabalho = sorted({
+        str(trabalho['id_tipo_trabalho'])
+        for trabalho in trabalhos
+        if trabalho.get('id_tipo_trabalho') is not None
+    })
+    estados_trabalho = sorted({
+        str(trabalho['id_estado'])
+        for trabalho in trabalhos
+        if trabalho.get('id_estado') is not None
+    })
+
+    tipo = request.GET.get('tipo', '').strip()
+    estado = request.GET.get('estado', '').strip()
+    pesquisa = request.GET.get('q', '').strip().casefold()
+
+    trabalhos_filtrados = []
+    for trabalho in trabalhos:
+        if tipo and str(trabalho.get('id_tipo_trabalho', '')) != tipo:
+            continue
+        if estado and str(trabalho.get('id_estado', '')) != estado:
+            continue
+
+        texto_trabalho = ' '.join(
+            str(trabalho.get(campo) or '')
+            for campo in (
+                'id', 'material_da_clinica', 'material_desc',
+                'material_qtd', 'material_obs', 'cor', 'dentes',
+                'id_encomenda', 'id_tipo_trabalho', 'id_estado'
+            )
+        ).casefold()
+        if pesquisa and pesquisa not in texto_trabalho:
+            continue
+
+        trabalhos_filtrados.append(trabalho)
+
+    paginator = Paginator(trabalhos_filtrados, 3)
+    pagina_trabalhos = paginator.get_page(request.GET.get('page'))
+
+    def url_pagina(numero):
+        parametros = request.GET.copy()
+        parametros['page'] = numero
+        return '?' + parametros.urlencode()
+
+    paginas = [
+        {
+            'numero': numero,
+            'url': url_pagina(numero),
+            'atual': numero == pagina_trabalhos.number,
+        }
+        for numero in paginator.page_range
+    ]
+
     return render(
         request,
-        'laboratorio/dashboard/colaborador/dashboard_colaborador.html'
+        template,
+        {
+            'trabalhos_recentes': pagina_trabalhos.object_list,
+            'tipos_trabalho': tipos_trabalho,
+            'estados_trabalho': estados_trabalho,
+            'paginacao': {
+                'total': paginator.count,
+                'mostrados': pagina_trabalhos.end_index(),
+                'paginas': paginas,
+                'anterior_url': (
+                    url_pagina(pagina_trabalhos.previous_page_number())
+                    if pagina_trabalhos.has_previous()
+                    else None
+                ),
+                'seguinte_url': (
+                    url_pagina(pagina_trabalhos.next_page_number())
+                    if pagina_trabalhos.has_next()
+                    else None
+                ),
+            },
+        }
     )
 
 
@@ -198,6 +320,13 @@ def encomendas_admin(request):
     return render(
         request,
         'laboratorio/dashboard/admin/encomendas.html'
+    )
+
+@requer_tipo(2)
+def encomendas_colaborador(request):
+    return render(
+        request,
+        'laboratorio/dashboard/colaborador/encomendas.html'
     )
 
 

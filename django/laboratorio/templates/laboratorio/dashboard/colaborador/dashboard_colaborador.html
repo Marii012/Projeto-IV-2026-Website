@@ -1,0 +1,292 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block title %}
+    Dashboard | Colaborador
+{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/colaborador/colaborador.css' %}">
+{% endblock %}
+
+{% block content %}
+
+<div class="colab-dashboard">
+
+    <!-- Cabeçalho -->
+    <header class="colab-header">
+        <div>
+            <h1 class="colab-heading">
+                Olá, {{ request.session.utilizador_nome }}
+            </h1>
+        </div>
+    </header>
+
+    <!-- Indicadores -->
+    <section class="colab-stats">
+
+        <article class="colab-stat-card">
+        
+            <div class="colab-stat-content">
+        
+                <i class="bi bi-inbox colab-stat-icon" aria-hidden="true"></i>
+        
+                <div class="colab-stat-info">
+                    <span class="colab-stat-label">Disponíveis</span>
+        
+                    <p class="colab-stat-value">
+                        {{ total_disponiveis|default:0 }}
+                    </p>
+                </div>
+        
+            </div>
+        
+        </article>
+
+        <article class="colab-stat-card">
+            <div class="colab-stat-content">
+        
+                <i class="bi bi-gear colab-stat-icon" aria-hidden="true"></i>
+        
+                <div class="colab-stat-info">
+                    <span class="colab-stat-label">Em curso</span>
+        
+                    <p class="colab-stat-value">
+                        {{ total_em_curso|default:0 }}
+                    </p>
+                </div>
+        
+            </div>
+        </article>
+
+        <article class="colab-stat-card">
+            <div class="colab-stat-content">
+        
+                <i class="bi bi-clock-history colab-stat-icon" aria-hidden="true"></i>
+        
+                <div class="colab-stat-info">
+                    <span class="colab-stat-label">Em espera</span>
+        
+                    <p class="colab-stat-value">
+                        {{ total_em_espera|default:0 }}
+                    </p>
+                </div>
+        
+            </div>
+        </article>
+
+        <article class="colab-stat-card">
+            <div class="colab-stat-content">
+        
+                <i class="bi bi-check-circle colab-stat-icon" aria-hidden="true"></i>
+        
+                <div class="colab-stat-info">
+                    <span class="colab-stat-label">Concluídas hoje</span>
+        
+                    <p class="colab-stat-value">
+                        {{ total_concluidas_hoje|default:0 }}
+                    </p>
+                </div>
+        
+            </div>
+        </article>
+
+    </section>
+
+  <!-- Conteúdo principal -->
+<section class="colab-main-wrapper">
+
+    <!-- Trabalhos disponíveis -->
+    <div class="colab-available-section" id="area-trabalho">
+
+        <div class="colab-section-header">
+            <h2 class="colab-section-title">Trabalhos disponíveis</h2>
+
+            <!-- Filtros e pesquisa -->
+            <form method="get" class="colab-filters-bar">
+            
+                <!-- Filtro: Tipo -->
+                <div class="colab-filter-wrapper">
+                    <select name="tipo" class="colab-filter-select" aria-label="Filtrar por tipo">
+                        <option value="">Todos os tipos</option>
+                        {% for tipo in tipos_trabalho %}
+                            <option value="{{ tipo }}" {% if request.GET.tipo == tipo %}selected{% endif %}>
+                                Tipo {{ tipo }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <i class="bi bi-chevron-down colab-filter-arrow"></i>
+                </div>
+            
+                <!-- Filtro visual com prioridades estáticas -->
+                <div class="colab-filter-wrapper">
+                    <select class="colab-filter-select" aria-label="Prioridade (opções estáticas)">
+                        <option selected>Todas as prioridades</option>
+                        <option>Alta</option>
+                        <option>Média</option>
+                        <option>Baixa</option>
+                    </select>
+                    <i class="bi bi-chevron-down colab-filter-arrow"></i>
+                </div>
+
+                <!-- Filtro: Estado -->
+                <div class="colab-filter-wrapper">
+                    <select name="estado" class="colab-filter-select" aria-label="Filtrar por estado">
+                        <option value="">Todos os estados</option>
+                        {% for estado in estados_trabalho %}
+                            <option value="{{ estado }}" {% if request.GET.estado == estado %}selected{% endif %}>
+                                Estado {{ estado }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <i class="bi bi-chevron-down colab-filter-arrow"></i>
+                </div>
+            
+                <!-- Pesquisa -->
+                <div class="colab-search-box">
+                    <input
+                        type="text"
+                        name="q"
+                        maxlength="100"
+                        value="{{ request.GET.q|default:'' }}"
+                        class="colab-search-input"
+                        placeholder="Pesquisar por trabalho, material ou dentes..."
+                    >
+                </div>
+            
+            </form>
+        </div>
+
+        {% if erro_trabalhos %}
+            <div class="colab-empty-state" role="alert">
+                <h3>Não foi possível carregar os trabalhos</h3>
+                <p>{{ erro_trabalhos }}</p>
+            </div>
+        {% else %}
+            {% if erro_prazos %}
+                <div class="colab-empty-state" role="alert">
+                    <p>Não foi possível carregar os prazos: {{ erro_prazos }}</p>
+                </div>
+            {% endif %}
+        {% endif %}
+
+        {% if not erro_trabalhos and trabalhos_recentes %}
+            <div class="colab-cards-list">
+                {% for trabalho in trabalhos_recentes %}
+                    <article class="colab-job-card">
+
+                        <!-- Coluna 1: Identificação do trabalho, clínica e equipa -->
+                        <div class="colab-job-left">
+                            <div class="colab-job-icon-box" aria-hidden="true">
+                                <i class="bi bi-tooth" aria-hidden="true"></i>
+                            </div>
+
+                            <div class="colab-job-details">
+                                <div class="colab-job-top-line">
+                                    <span class="colab-job-ref">TRB-{{ trabalho.id|stringformat:"03d" }}</span>
+                                    <span class="colab-status-pill">Estado {{ trabalho.id_estado }}</span>
+                                </div>
+
+                                <p class="colab-job-subtitle">
+                                    Prótese Fixa · Dentes 14, 15, 16
+                                </p>
+
+                                <div class="colab-job-meta">
+                                    <div class="colab-meta-row">
+                                        <i class="bi bi-building colab-meta-icon" aria-hidden="true"></i>
+                                        <span>Clínica Dentária Central</span>
+                                    </div>
+                                    <div class="colab-meta-row">
+                                        <i class="bi bi-person colab-meta-icon" aria-hidden="true"></i>
+                                        <span>João Pereira <span aria-hidden="true">•</span> Dr. João Silva</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Coluna 2: Etapa disponível -->
+                        <div class="colab-job-center">
+                            <span class="colab-stage-badge">ETAPA DISPONÍVEL</span>
+
+                            <div class="colab-stage-main">
+                                <span class="colab-stage-number">1</span>
+                                <h3 class="colab-stage-name">CAD/CAM</h3>
+                            </div>
+                        </div>
+
+                        <!-- Coluna 3: Prazo, prioridade e ação -->
+                        <div class="colab-job-right">
+                            <div class="colab-right-info">
+                                <div class="colab-info-item">
+                                    <div class="colab-info-label">
+                                        <i class="bi bi-calendar-event colab-info-icon" aria-hidden="true"></i>
+                                        <span>Prazo</span>
+                                    </div>
+                                    <div class="colab-info-value">Hoje · 16:00</div>
+                                </div>
+
+                                <div class="colab-info-item">
+                                    <div class="colab-info-label">
+                                        <i class="bi bi-star colab-info-icon" aria-hidden="true"></i>
+                                        <span>Prioridade</span>
+                                    </div>
+                                    <span class="colab-priority-pill is-alta">Alta</span>
+                                </div>
+                            </div>
+
+                            <form method="post" action="#" class="colab-action-form">
+                                {% csrf_token %}
+                                <button type="submit" class="colab-btn-assume">
+                                    ASSUMIR ETAPA
+                                </button>
+                            </form>
+                        </div>
+
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="colab-empty-state">
+                <h3>Ainda não existem trabalhos para apresentar</h3>
+                <p>
+                    Quando existirem trabalhos disponíveis ou atribuídos,
+                    estes serão apresentados aqui.
+                </p>
+            </div>
+        {% endif %}
+
+    </div>
+
+    <!-- Rodapé -->
+    <footer class="colab-footer">
+        <span class="colab-footer-count">
+            A mostrar {{ paginacao.mostrados }} de {{ paginacao.total }} trabalhos disponíveis
+        </span>
+        {% if paginacao.total %}
+            <nav class="colab-pagination" aria-label="Paginação de trabalhos">
+                {% if paginacao.anterior_url %}
+                    <a href="{{ paginacao.anterior_url }}" aria-label="Página anterior">‹</a>
+                {% else %}
+                    <span class="is-disabled" aria-disabled="true">‹</span>
+                {% endif %}
+
+                {% for pagina in paginacao.paginas %}
+                    {% if pagina.atual %}
+                        <span class="is-current" aria-current="page">{{ pagina.numero }}</span>
+                    {% else %}
+                        <a href="{{ pagina.url }}">{{ pagina.numero }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if paginacao.seguinte_url %}
+                    <a href="{{ paginacao.seguinte_url }}" aria-label="Página seguinte">›</a>
+                {% else %}
+                    <span class="is-disabled" aria-disabled="true">›</span>
+                {% endif %}
+            </nav>
+        {% endif %}
+    </footer>
+
+</div>
+
+{% endblock %}
