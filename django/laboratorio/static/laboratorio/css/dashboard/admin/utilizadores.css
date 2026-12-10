@@ -1,4 +1,3 @@
-
 /* =========================================
    PÁGINA DE GESTÃO DE UTILIZADORES
 ========================================= */
@@ -6,6 +5,7 @@
 .users-page {
     width: 100%;
     color: #1A1410;
+    font-family: 'Outfit', sans-serif;
 }
 
 /* Barra superior e separadores */
@@ -83,6 +83,7 @@
     border-radius: 0;
     outline: none;
     font-size: 0.9rem;
+    font-family: 'Outfit', sans-serif;
     transition: border-color 0.2s, box-shadow 0.2s;
 }
 
@@ -135,12 +136,12 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 15px;
+    font-family: inherit, Georgia, serif;
 }
 
 .user-name-line h2 {
     margin: 0;
     color: #1A1410;
-    font-family: 'Playfair Display', Georgia, serif;
     font-size: 1rem;
     font-weight: 600;
 }
@@ -148,6 +149,7 @@
 .user-info p {
     margin: 5px 0 0;
     color: #8C8175;
+    font-family: 'Outfit', Georgia, serif;
     font-size: 0.82rem;
 }
 
@@ -398,4 +400,256 @@
 .users-save-btn:hover {
     background: #B28D38;
     border-color: #B28D38;
+}
+
+/* MODAIS CRIAR CLIENTE E CRIAR COLABORADOR (duas colunas) + várias moradas do cliente */
+.modal-dialog.users-modal-form {
+    --bs-modal-width: 840px;
+    max-width: 840px;
+}
+
+.users-modal-form .users-modal {
+    padding: 0;
+    font-family: 'Outfit', sans-serif;
+    border: 1px solid rgba(201, 168, 76, 0.4);
+    border-radius: 0;
+    box-shadow: 0 24px 60px rgba(26, 20, 16, 0.14);
+}
+
+.users-modal-form .users-modal .modal-header {
+    padding: 44px 40px 0;
+    border-bottom: 0;
+    align-items: center;
+}
+
+.users-modal-form .users-modal .modal-title {
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.45rem;
+    font-weight: 400;
+    line-height: 1.3;
+}
+
+/* X fino, como no desenho */
+.users-modal-form .btn-close {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    opacity: 0.8;
+    background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2 2L18 18M18 2L2 18' stroke='%231A1410' stroke-width='1.3' fill='none'/%3E%3C/svg%3E") center / 20px 20px no-repeat;
+}
+
+.users-modal-form .btn-close:hover {
+    opacity: 1;
+}
+
+.users-modal-form .users-modal .modal-body {
+    padding: 31px 40px 40px;
+}
+
+.users-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 30px;
+    align-items: start;
+}
+
+.users-form-col {
+    min-width: 0;
+}
+
+.users-modal-form .users-form-group {
+    gap: 14px;
+    margin-bottom: 21px;
+}
+
+.users-modal-form .users-form-group label {
+    color: #C9A84C;
+    font-size: 0.85rem;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.users-modal-form .users-form-group input {
+    height: 51px;
+    padding: 0 16px;
+    font-family: inherit;
+    font-size: 1rem;
+    border-color: rgba(201, 168, 76, 0.35);
+}
+
+#moradasCliente {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.morada-linha {
+    display: flex;
+    gap: 8px;
+}
+
+.morada-linha input {
+    flex: 1;
+    min-width: 0;
+}
+
+.users-remove-morada {
+    width: 51px;
+    height: 51px;
+    flex-shrink: 0;
+    color: #D96C6C;
+    background: transparent;
+    border: 1px solid rgba(190, 65, 65, 0.5);
+    font-size: 1.3rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.users-remove-morada:hover {
+    background: rgba(190, 65, 65, 0.12);
+}
+
+/* Com só uma morada não há nada para remover */
+#moradasCliente .morada-linha:only-child .users-remove-morada {
+    display: none;
+}
+
+.users-add-link {
+    align-self: flex-start;
+    margin-top: 8px;
+    padding: 0;
+    color: #C9A84C;
+    background: none;
+    border: 0;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 500;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.users-add-link:hover:not(:disabled) {
+    color: #9B762B;
+}
+
+.users-add-link:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.users-modal-form .users-save-full {
+    display: block;
+    width: 100%;
+    min-height: 50px;
+    margin-top: 10px;
+    padding: 0;
+    border: 0;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+@media (max-width: 767px) {
+    .users-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .users-modal-form .users-modal .modal-header {
+        padding: 28px 24px 0;
+    }
+
+    .users-modal-form .users-modal .modal-body {
+        padding: 24px;
+    }
+}
+
+/* Modal do colaborador: mais estreito (só 2 campos) e botão em dourado claro */
+.modal-dialog.users-modal-form.users-modal-estreito {
+    --bs-modal-width: 560px;
+    max-width: 560px;
+}
+
+.users-modal-estreito .users-save-btn {
+    background: #E2C87A;
+}
+
+.users-modal-estreito .users-save-btn:hover {
+    background: #C9A84C;
+}
+
+/* O modal estreito cabe em duas colunas a partir de 576px de ecrã */
+@media (min-width: 576px) and (max-width: 767px) {
+    .users-modal-estreito .users-form-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .users-modal-form.users-modal-estreito .modal-header {
+        padding: 44px 40px 0;
+    }
+
+    .users-modal-form.users-modal-estreito .modal-body {
+        padding: 31px 40px 40px;
+    }
+}
+/* Campos adicionais do modal de edição */
+.users-modal-form .users-form-group select {
+    width: 100%;
+    height: 51px;
+    padding: 0 16px;
+    color: #1A1410;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.35);
+    border-radius: 0;
+    font-family: inherit;
+    font-size: 1rem;
+}
+
+.users-modal-form .users-form-group select:focus {
+    border-color: #C9A84C;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.1);
+}
+
+#moradasEdicao {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#moradasEdicao .morada-linha:only-child .users-remove-morada {
+    display: none;
+}
+
+/* Informação não editável no topo do modal de edição */
+.users-info-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 36px;
+    margin: 0 0 26px;
+    padding: 14px 18px;
+    background: #FBF9F6;
+    border: 1px solid rgba(201, 168, 76, 0.25);
+}
+
+.users-info-strip dt {
+    margin: 0 0 3px;
+    color: #A89586;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.users-info-strip dd {
+    margin: 0;
+    color: #1A1410;
+    font-size: 0.9rem;
 }

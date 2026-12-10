@@ -23,7 +23,7 @@ REQUISITOS
 2) ARRANCAR O SITE  (outro terminal)
    cd django
    .\venv\Scripts\Activate.ps1
-   pip install -r requirements.txt     # agora precisa de "requests" (já não usa psycopg2)
+   pip install -r requirements.txt      
    python manage.py runserver
    Abrir http://127.0.0.1:8000/
 

@@ -1,0 +1,183 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block title %}Pedidos | Administrador{% endblock %}
+
+{% block extra_css %}
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/pedidos.css' %}?v=2">
+{% endblock %}
+
+{% block content %}
+
+<div class="ped-page">
+
+    <!-- Mensagens (sucesso ou erro devolvido pela API) -->
+    {% if messages %}
+        <div class="ped-mensagens">
+            {% for message in messages %}
+                <div class="ped-mensagem {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <!-- Separadores -->
+    <nav class="ped-tabs" aria-label="Tipos de pedido">
+        {% for chave, nome in separadores %}
+            <a href="?separador={{ chave }}&situacao={{ situacao }}"
+               class="ped-tab {% if chave == separador %}active{% endif %}"
+               {% if chave == separador %}aria-current="page"{% endif %}>
+                {{ nome }}
+            </a>
+        {% endfor %}
+    </nav>
+
+    <!-- Pesquisa e filtro -->
+    <form method="GET" class="ped-filtros">
+        <input type="hidden" name="separador" value="{{ separador }}">
+
+        <input type="search"
+               name="pesquisa"
+               class="ped-search"
+               placeholder="Pesquisar por referência, cliente ou descrição..."
+               autocomplete="off"
+               value="{{ pesquisa }}">
+
+        <select name="situacao" class="ped-situacao" aria-label="Filtrar por situação" onchange="this.form.submit()">
+            {% for chave, nome in situacoes %}
+                <option value="{{ chave }}" {% if chave == situacao %}selected{% endif %}>{{ nome }}</option>
+            {% endfor %}
+        </select>
+    </form>
+
+    <!-- Lista -->
+    <section class="ped-lista">
+
+        {% for pedido in pedidos %}
+            <article class="ped-row">
+
+                <div class="ped-info">
+                    <div class="ped-linha-topo">
+                        <span class="ped-ref">{{ pedido.referencia }}</span>
+                        {% if pedido.nova %}<span class="ped-badge nova">NOVA</span>{% endif %}
+                        <span class="ped-badge {{ pedido.situacao }}">{{ pedido.etiqueta }}</span>
+                    </div>
+
+                    <h2>{{ pedido.titulo }}</h2>
+                    <p class="ped-sub">{{ pedido.subtitulo }}</p>
+
+                    <div class="ped-citacao">
+                        <strong>{{ pedido.quem }}</strong>
+                        {% for linha in pedido.detalhes %}
+                            <p>{{ linha }}</p>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                {% if pedido.situacao == 'pendente' %}
+                <div class="ped-acoes">
+                    <form method="POST" data-confirmar="Não autorizar {{ pedido.referencia }}?">
+                        {% csrf_token %}
+                        <input type="hidden" name="acao" value="nao_autorizar">
+                        <input type="hidden" name="tipo" value="{{ pedido.tipo }}">
+                        <input type="hidden" name="id" value="{{ pedido.id }}">
+                        <input type="hidden" name="separador" value="{{ separador }}">
+                        <input type="hidden" name="situacao" value="{{ situacao }}">
+                        <input type="hidden" name="pesquisa" value="{{ pesquisa }}">
+                        <button type="submit" class="ped-btn-nao">NÃO AUTORIZAR</button>
+                    </form>
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="acao" value="autorizar">
+                        <input type="hidden" name="tipo" value="{{ pedido.tipo }}">
+                        <input type="hidden" name="id" value="{{ pedido.id }}">
+                        <input type="hidden" name="separador" value="{{ separador }}">
+                        <input type="hidden" name="situacao" value="{{ situacao }}">
+                        <input type="hidden" name="pesquisa" value="{{ pesquisa }}">
+                        <button type="submit" class="ped-btn-sim">AUTORIZAR</button>
+                    </form>
+                </div>
+                {% endif %}
+
+            </article>
+        {% empty %}
+            <div class="ped-vazio">
+                {% if aviso %}
+                    <p>{{ aviso }}</p>
+                {% elif pesquisa %}
+                    <p>Não foram encontrados pedidos para "{{ pesquisa }}".</p>
+                {% elif situacao == 'pendentes' %}
+                    <p>Não há pedidos pendentes.</p>
+                {% else %}
+                    <p>Não há pedidos.</p>
+                {% endif %}
+            </div>
+        {% endfor %}
+
+    </section>
+
+</div>
+
+<!-- Confirmar "Não autorizar" -->
+<div class="modal fade" id="modalConfirmarPedido" tabindex="-1" aria-labelledby="tituloConfirmarPedido" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content ped-modal">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tituloConfirmarPedido">Confirmar</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+                <p id="textoConfirmarPedido" class="m-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="ped-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
+                <button type="button" class="ped-btn-confirmar" id="botaoConfirmarPedido">NÃO AUTORIZAR</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* "Não autorizar" pede confirmação; depois de enviar, os botões ficam desativados. */
+(function () {
+    'use strict';
+    var modalEl = document.getElementById('modalConfirmarPedido');
+    var modal = window.bootstrap ? new bootstrap.Modal(modalEl) : null;
+    var pendente = null;
+
+    function bloquear(form) {
+        form.closest('.ped-acoes').querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    }
+
+    document.querySelectorAll('.ped-acoes form').forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+            if (form.dataset.confirmar && form.dataset.confirmado !== '1') {
+                e.preventDefault();
+                if (!modal) {
+                    if (window.confirm(form.dataset.confirmar)) { form.dataset.confirmado = '1'; bloquear(form); form.submit(); }
+                    return;
+                }
+                pendente = form;
+                document.getElementById('textoConfirmarPedido').textContent = form.dataset.confirmar;
+                modal.show();
+                return;
+            }
+            bloquear(form);
+        });
+    });
+
+    document.getElementById('botaoConfirmarPedido').addEventListener('click', function () {
+        if (!pendente) return;
+        this.disabled = true;
+        pendente.dataset.confirmado = '1';
+        bloquear(pendente);
+        pendente.submit();
+    });
+})();
+</script>
+{% endblock %}

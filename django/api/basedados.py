@@ -2,6 +2,7 @@
 import re
 import secrets
 import string
+from datetime import datetime, timedelta
 
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
@@ -66,6 +67,32 @@ def listar_clientes():
             ORDER BY id
         """)
         return cursor.fetchall()
+
+def listar_clientes_ativos_com_moradas():
+    """Clientes com a conta Ativa e as moradas da sua ficha, para o modal
+    "Criar encomenda": [{'id', 'nome', 'moradas': [{'id', 'morada'}]}]."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT c.id, c.nome, m.id, m.morada
+            FROM cliente c
+            JOIN utilizador u ON u.id = c.id_utilizador
+            JOIN estado e ON e.id = u.id_estado
+            LEFT JOIN morada m ON m.id_cliente = c.id
+            WHERE LOWER(e.descricao) = 'ativo'
+            ORDER BY c.nome, c.id, m.id
+        """)
+        linhas = cursor.fetchall()
+
+    clientes = {}
+    for id_cliente, nome, id_morada, morada in linhas:
+        cliente = clientes.setdefault(
+            id_cliente, {'id': id_cliente, 'nome': nome, 'moradas': []}
+        )
+        if id_morada is not None:
+            cliente['moradas'].append({'id': id_morada, 'morada': morada})
+
+    return list(clientes.values())
+
 
 def obter_cliente(id):
     with connection.cursor() as cursor:
@@ -163,6 +190,107 @@ def obter_encomenda(id):
             WHERE id = %s
         """, [id])
         return cursor.fetchone()
+
+
+# Fases de uma encomenda (as mesmas da página de detalhe).
+FASES_ENCOMENDA = {
+    'avaliacao': 'Avaliação',
+    'producao': 'Em produção',
+    'entrega': 'Entrega',
+    'recusada': 'Recusada',
+}
+
+# Calcula a fase pela encomenda e pelos seus trabalhos:
+# recusada -> Recusada; ainda não aprovada -> Avaliação;
+# entregue/concluída ou todos os trabalhos concluídos -> Entrega;
+# caso contrário -> Em produção.
+SQL_FASE_ENCOMENDA = """
+    CASE
+        WHEN LOWER(COALESCE(es.descricao, '')) LIKE 'recus%%'
+          OR LOWER(COALESCE(es.descricao, '')) LIKE 'cancel%%'
+            THEN 'recusada'
+        WHEN en.data_aceitacao IS NULL THEN 'avaliacao'
+        WHEN LOWER(COALESCE(es.descricao, '')) LIKE '%%entreg%%'
+          OR LOWER(COALESCE(es.descricao, '')) LIKE '%%conclu%%'
+          OR (COUNT(pt.id) > 0 AND COUNT(pt.id) = COUNT(pt.id) FILTER (
+                  WHERE LOWER(COALESCE(ept.descricao, '')) LIKE '%%conclu%%'
+                     OR LOWER(COALESCE(ept.descricao, '')) LIKE '%%entreg%%'))
+            THEN 'entrega'
+        ELSE 'producao'
+    END
+"""
+
+
+def listar_encomendas_painel(pesquisa='', fase=None):
+    """Encomendas para a lista do site: referência, cliente, fase (Avaliação,
+    Em produção ou Entrega), tipos de trabalho, nº de peças e prazo.
+    Filtra pelo texto (cliente, tipo ou referência) e/ou pela fase."""
+    padrao = f'%{pesquisa}%'
+    if fase not in FASES_ENCOMENDA:
+        fase = None
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT t.id, t.referencia, t.cliente, t.fase,
+                   t.tipos, t.pecas, t.data_limite
+            FROM (
+                SELECT en.id,
+                       'ENC-' || LPAD(en.id::text, 3, '0') AS referencia,
+                       COALESCE(c.nome, en.cliente_nome_avulso, '') AS cliente,
+                       """ + SQL_FASE_ENCOMENDA + """ AS fase,
+                       COALESCE(
+                           STRING_AGG(DISTINCT tt.descricao, ', '), ''
+                       ) AS tipos,
+                       COUNT(pt.id) AS pecas,
+                       en.data_limite,
+                       en.data_criacao
+                FROM encomenda en
+                LEFT JOIN cliente c ON c.id = en.id_cliente
+                LEFT JOIN estado es ON es.id = en.id_estado
+                LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = en.id
+                LEFT JOIN estado ept ON ept.id = pt.id_estado
+                LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+                -- Só as aprovadas; as que esperam aprovação estão em Pedidos.
+                WHERE en.data_aceitacao IS NOT NULL
+                GROUP BY en.id, c.nome, es.descricao
+            ) t
+            WHERE (%s IS NULL OR t.fase = %s)
+              AND (t.referencia ILIKE %s
+                   OR t.cliente ILIKE %s
+                   OR t.tipos ILIKE %s)
+            ORDER BY t.data_criacao DESC, t.id DESC
+        """, [fase, fase, padrao, padrao, padrao])
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'referencia': linha[1],
+            'cliente': linha[2],
+            'fase': linha[3],
+            'estado': FASES_ENCOMENDA.get(linha[3], ''),
+            'tipos': linha[4],
+            'pecas': linha[5],
+            'data_limite': linha[6],
+        }
+        for linha in linhas
+    ]
+
+
+def contar_encomendas():
+    """Nº de encomendas aprovadas (as que aparecem na lista)."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT COUNT(*) FROM encomenda WHERE data_aceitacao IS NOT NULL")
+        return cursor.fetchone()[0]
+
+
+def listar_estados_das_encomendas():
+    """Opções do filtro da lista de encomendas: as fases Em produção e Entrega
+    (as que estão em Avaliação ainda não aparecem na lista; estão em Pedidos)."""
+    return [
+        {'id': chave, 'descricao': FASES_ENCOMENDA[chave]}
+        for chave in ('producao', 'entrega')
+    ]
 
 
 def inserir_encomenda(
@@ -1535,6 +1663,195 @@ def eliminar_tipo_trabalho(id):
 
 
 # ==============================================================
+# SERVIÇOS (página Configurações do admin)
+# Um serviço é um tipo_trabalho; as etapas são as linhas de etapa
+# desse tipo_trabalho, pela ordem do campo "ordem".
+# ==============================================================
+
+def listar_servicos_com_etapas(apenas_ativos=False):
+    """Serviços com as etapas ordenadas:
+    [{'id','descricao','detalhe','ativo','etapas':[{'id','designacao','ordem','e_administrativa'}]}]"""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT tt.id, tt.descricao, tt.detalhe, tt.ativo,
+                   e.id, e.designacao, e.ordem, e.e_administrativa
+            FROM tipo_trabalho tt
+            LEFT JOIN etapa e ON e.id_tipo_trabalho = tt.id
+            WHERE (%s = FALSE OR tt.ativo IS TRUE)
+            ORDER BY tt.id, e.ordem NULLS LAST, e.id
+        """, [apenas_ativos])
+        linhas = cursor.fetchall()
+
+    servicos = {}
+    for (id_servico, descricao, detalhe, ativo,
+         id_etapa, designacao, ordem, e_administrativa) in linhas:
+        servico = servicos.setdefault(id_servico, {
+            'id': id_servico,
+            'descricao': descricao,
+            'detalhe': detalhe,
+            'ativo': bool(ativo),
+            'etapas': [],
+        })
+        if id_etapa is not None:
+            servico['etapas'].append({
+                'id': id_etapa,
+                'designacao': designacao,
+                'ordem': ordem,
+                'e_administrativa': bool(e_administrativa),
+            })
+    return list(servicos.values())
+
+
+def _validar_servico(descricao, detalhe):
+    if not descricao:
+        raise ValueError("O nome do serviço é obrigatório.")
+    if len(descricao) > 80:
+        raise ValueError("O nome do serviço não pode ultrapassar 80 caracteres.")
+    if detalhe is not None and len(detalhe) > 255:
+        raise ValueError("A descrição não pode ultrapassar 255 caracteres.")
+
+
+def criar_servico(descricao, detalhe):
+    """Cria um serviço ativo e devolve o id."""
+    _validar_servico(descricao, detalhe)
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO tipo_trabalho (descricao, detalhe, ativo)
+            VALUES (%s, %s, TRUE)
+            RETURNING id
+        """, [descricao, detalhe])
+        return cursor.fetchone()[0]
+
+
+def editar_servico(id, descricao, detalhe, ativo):
+    """Altera o serviço. Devolve False se não existir."""
+    _validar_servico(descricao, detalhe)
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE tipo_trabalho
+            SET descricao = %s, detalhe = %s, ativo = %s
+            WHERE id = %s
+        """, [descricao, detalhe, ativo, id])
+        return cursor.rowcount > 0
+
+
+def eliminar_servico(id):
+    """Apaga o serviço e as suas etapas. Devolve False se não existir.
+    Se já tiver sido usado (trabalhos/execuções), a BD recusa (IntegrityError)."""
+    with connection.cursor() as cursor:
+        cursor.execute("DELETE FROM etapa WHERE id_tipo_trabalho = %s", [id])
+        cursor.execute("DELETE FROM tipo_trabalho WHERE id = %s", [id])
+        return cursor.rowcount > 0
+
+
+def _validar_etapa(designacao):
+    if not designacao:
+        raise ValueError("O nome da etapa é obrigatório.")
+    if len(designacao) > 100:
+        raise ValueError("O nome da etapa não pode ultrapassar 100 caracteres.")
+
+
+def _renumerar_etapas(cursor, id_tipo_trabalho):
+    """Volta a numerar as etapas do serviço 1, 2, 3... sem buracos.
+    Passa primeiro por números negativos para nunca haver duas etapas
+    com a mesma ordem a meio da operação."""
+    cursor.execute("""
+        UPDATE etapa e
+        SET ordem = -n.nova
+        FROM (
+            SELECT id, ROW_NUMBER() OVER (ORDER BY ordem NULLS LAST, id) AS nova
+            FROM etapa
+            WHERE id_tipo_trabalho = %s
+        ) n
+        WHERE e.id = n.id
+    """, [id_tipo_trabalho])
+    cursor.execute("""
+        UPDATE etapa SET ordem = -ordem
+        WHERE id_tipo_trabalho = %s AND ordem < 0
+    """, [id_tipo_trabalho])
+
+
+def adicionar_etapa_servico(id_tipo_trabalho, designacao, e_administrativa):
+    """Acrescenta uma etapa no fim do serviço e devolve o id.
+    Devolve None se o serviço não existir."""
+    _validar_etapa(designacao)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM tipo_trabalho WHERE id = %s", [id_tipo_trabalho])
+        if cursor.fetchone() is None:
+            return None
+        cursor.execute("""
+            INSERT INTO etapa (
+                designacao, ordem, e_administrativa,
+                limite_cancelamento, id_tipo_trabalho
+            )
+            VALUES (
+                %s,
+                (SELECT COALESCE(MAX(ordem), 0) + 1 FROM etapa WHERE id_tipo_trabalho = %s),
+                %s, FALSE, %s
+            )
+            RETURNING id
+        """, [designacao, id_tipo_trabalho, e_administrativa, id_tipo_trabalho])
+        return cursor.fetchone()[0]
+
+
+def editar_etapa_servico(id, designacao, e_administrativa):
+    """Muda o nome e o tipo (administrativa/produção). Devolve False se não existir."""
+    _validar_etapa(designacao)
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE etapa
+            SET designacao = %s, e_administrativa = %s
+            WHERE id = %s
+        """, [designacao, e_administrativa, id])
+        return cursor.rowcount > 0
+
+
+def mover_etapa_servico(id, direcao):
+    """Troca a etapa com a anterior ('cima') ou a seguinte ('baixo').
+    Devolve False se a etapa não existir."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT id_tipo_trabalho FROM etapa WHERE id = %s", [id])
+        linha = cursor.fetchone()
+        if linha is None:
+            return False
+        id_tipo_trabalho = linha[0]
+        _renumerar_etapas(cursor, id_tipo_trabalho)
+
+        cursor.execute("SELECT ordem FROM etapa WHERE id = %s", [id])
+        ordem = cursor.fetchone()[0]
+        vizinha = ordem - 1 if direcao == 'cima' else ordem + 1
+
+        cursor.execute("""
+            SELECT id FROM etapa
+            WHERE id_tipo_trabalho = %s AND ordem = %s
+        """, [id_tipo_trabalho, vizinha])
+        outra = cursor.fetchone()
+        if outra is None:          # já é a primeira/última
+            return True
+
+        # Troca as duas posições (passando por um valor temporário).
+        cursor.execute("UPDATE etapa SET ordem = %s WHERE id = %s", [-ordem, id])
+        cursor.execute("UPDATE etapa SET ordem = %s WHERE id = %s", [ordem, outra[0]])
+        cursor.execute("UPDATE etapa SET ordem = %s WHERE id = %s", [vizinha, id])
+        return True
+
+
+def eliminar_etapa_servico(id):
+    """Apaga a etapa e renumera as restantes. Devolve False se não existir.
+    Se já tiver execuções, a BD recusa (IntegrityError)."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM etapa WHERE id = %s
+            RETURNING id_tipo_trabalho
+        """, [id])
+        linha = cursor.fetchone()
+        if linha is None:
+            return False
+        _renumerar_etapas(cursor, linha[0])
+        return True
+
+
+# ==============================================================
 # TIPO_UTILIZADOR
 # ==============================================================
 
@@ -1739,6 +2056,9 @@ ESTADO_ATIVO = 12
 # Estados em que uma conta pode entrar na aplicação (Aprovado ou Ativo).
 ESTADOS_AUTORIZADOS = (ESTADO_APROVADO, ESTADO_ATIVO)
 
+# Estados visíveis na lista de utilizadores do administrador (descrição na tabela estado).
+ESTADOS_PAINEL = ('ativo', 'inativo')
+
 MAX_MORADAS = 4
 
 
@@ -1839,6 +2159,289 @@ def autorizar_encomenda(id_encomenda, id_utilizador, prazo_dias_uteis):
         """, [id_encomenda, id_utilizador, prazo_dias_uteis])
 
 
+# Prazo de uma encomenda: 5 dias úteis contados a partir do dia em que foi criada.
+PRAZO_ENCOMENDA_DIAS_UTEIS = 5
+
+
+def somar_dias_uteis(data, dias):
+    """Soma dias úteis (segunda a sexta) a uma data. Não conta feriados."""
+    while dias > 0:
+        data += timedelta(days=1)
+        if data.weekday() < 5:
+            dias -= 1
+    return data
+
+
+def aprovar_encomenda(id_encomenda, id_admin, prazo_dias_uteis=PRAZO_ENCOMENDA_DIAS_UTEIS):
+    """Aprova a encomenda (passa a avaliação e segue para produção) com o
+    sp_aceitar_encomenda e fixa o prazo a contar da data de criação.
+    Devolve a data limite. Chamar dentro de transaction.atomic()."""
+    autorizar_encomenda(id_encomenda, id_admin, prazo_dias_uteis)
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT data_criacao FROM encomenda WHERE id = %s", [id_encomenda]
+        )
+        data_criacao = cursor.fetchone()[0]
+        if isinstance(data_criacao, datetime):
+            data_criacao = timezone.localtime(data_criacao).date() \
+                if timezone.is_aware(data_criacao) else data_criacao.date()
+        data_limite = somar_dias_uteis(
+            data_criacao or timezone.localdate(), prazo_dias_uteis
+        )
+
+        # Garante a data/quem aceitou, caso o procedimento não as preencha.
+        cursor.execute("""
+            UPDATE encomenda
+            SET prazo_dias_uteis = %s,
+                data_limite = %s,
+                data_aceitacao = COALESCE(data_aceitacao, NOW()),
+                id_aceite_por = COALESCE(id_aceite_por, %s)
+            WHERE id = %s
+        """, [prazo_dias_uteis, data_limite, id_admin, id_encomenda])
+
+    return data_limite
+
+
+# ==============================================================
+# PEDIDOS (página Pedidos do admin): o que espera uma decisão
+# ==============================================================
+
+# Filtro da página Pedidos -> condição SQL sobre a coluna "situacao".
+SITUACOES_PEDIDO = ('pendentes', 'autorizados', 'nao_autorizados', 'todos')
+
+
+def _so_data(valor):
+    if isinstance(valor, datetime):
+        return timezone.localtime(valor).date() if timezone.is_aware(valor) else valor.date()
+    return valor
+
+
+def listar_pedidos_encomendas(situacao='pendentes'):
+    """Encomendas criadas por colaboradores e clientes, com a situação:
+    'pendente' (à espera de aprovação), 'autorizado' ou 'nao_autorizado'."""
+    if situacao not in SITUACOES_PEDIDO:
+        situacao = 'pendentes'
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT * FROM (
+                SELECT en.id,
+                       'ENC-' || LPAD(en.id::text, 3, '0') AS referencia,
+                       COALESCE(c.nome, en.cliente_nome_avulso, '') AS cliente,
+                       en.morada_avulsa, en.medico_nome,
+                       p.identificador, p.sexo, en.paciente_idade,
+                       en.data_criacao,
+                       u.nome AS criado_por, tu.descricao AS tipo_criador,
+                       COUNT(pt.id) AS pecas,
+                       COALESCE(STRING_AGG(DISTINCT tt.descricao, ', '), '') AS tipos,
+                       CASE
+                           WHEN LOWER(COALESCE(es.descricao, '')) LIKE 'recus%%'
+                               THEN 'nao_autorizado'
+                           WHEN en.data_aceitacao IS NULL THEN 'pendente'
+                           ELSE 'autorizado'
+                       END AS situacao,
+                       en.data_aceitacao
+                FROM encomenda en
+                LEFT JOIN cliente c ON c.id = en.id_cliente
+                LEFT JOIN paciente p ON p.id = en.id_paciente
+                LEFT JOIN utilizador u ON u.id = en.id_criado_por
+                LEFT JOIN tipo_utilizador tu ON tu.id = u.id_tipo_utilizador
+                LEFT JOIN estado es ON es.id = en.id_estado
+                LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = en.id
+                LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+                -- As do admin são aprovadas ao criar; só entram se ainda pendentes.
+                WHERE COALESCE(u.id_tipo_utilizador, 0) <> %s
+                   OR en.data_aceitacao IS NULL
+                GROUP BY en.id, c.nome, p.identificador, p.sexo,
+                         u.nome, tu.descricao, es.descricao
+            ) t
+            WHERE %s = 'todos'
+               OR (%s = 'pendentes' AND t.situacao = 'pendente')
+               OR (%s = 'autorizados' AND t.situacao = 'autorizado')
+               OR (%s = 'nao_autorizados' AND t.situacao = 'nao_autorizado')
+            ORDER BY (t.situacao = 'pendente') DESC, t.data_criacao DESC, t.id DESC
+        """, [TIPO_ADMINISTRADOR] + [situacao] * 4)
+        linhas = cursor.fetchall()
+
+    pedidos = []
+    for linha in linhas:
+        data_criacao = _so_data(linha[8])
+        pedidos.append({
+            'id': linha[0],
+            'referencia': linha[1],
+            'cliente': linha[2],
+            'morada': linha[3],
+            'medico': linha[4],
+            'paciente': linha[5],
+            'paciente_sexo': linha[6],
+            'paciente_idade': linha[7],
+            'data_criacao': linha[8],
+            'criado_por': linha[9],
+            'tipo_criador': linha[10],
+            'pecas': linha[11],
+            'tipos': linha[12],
+            'situacao': linha[13],
+            'data_limite_prevista': somar_dias_uteis(
+                data_criacao, PRAZO_ENCOMENDA_DIAS_UTEIS
+            ) if data_criacao else None,
+        })
+    return pedidos
+
+
+def listar_contas_pendentes():
+    """Contas de clientes e colaboradores à espera de aprovação (estado Pendente)."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT u.id, u.nome, u.email, u.data_registo, u.id_tipo_utilizador,
+                   c.nif, c.telefone
+            FROM utilizador u
+            LEFT JOIN cliente c ON c.id_utilizador = u.id
+            WHERE u.id_estado = %s
+              AND u.id_tipo_utilizador IN (%s, %s)
+            ORDER BY u.data_registo DESC NULLS LAST, u.id DESC
+        """, [ESTADO_PENDENTE, TIPO_CLIENTE, TIPO_COLABORADOR])
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'nome': linha[1],
+            'email': linha[2],
+            'data_registo': linha[3],
+            'tipo': 'cliente' if linha[4] == TIPO_CLIENTE else 'colaborador',
+            'nif': linha[5],
+            'telefone': linha[6],
+            'situacao': 'pendente',
+        }
+        for linha in linhas
+    ]
+
+
+def decidir_conta(id_utilizador, id_admin, aprovar):
+    """Aprova ou recusa uma conta pendente (sp_decidir_conta).
+    Devolve False se a conta não existir ou já não estiver pendente."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT 1 FROM utilizador
+            WHERE id = %s AND id_estado = %s AND id_tipo_utilizador IN (%s, %s)
+        """, [id_utilizador, ESTADO_PENDENTE, TIPO_CLIENTE, TIPO_COLABORADOR])
+        if cursor.fetchone() is None:
+            return False
+        cursor.execute(
+            "CALL sp_decidir_conta(%s, %s, %s)", [id_utilizador, id_admin, aprovar]
+        )
+    return True
+
+
+# Separadores da página Pedidos -> início da descrição em tipo_solicitacao.
+TIPOS_SOLICITACAO_PEDIDO = {'reabertura': 'reab', 'cancelamentos': 'cancel'}
+
+
+def listar_pedidos_solicitacoes(tipo, situacao='pendentes'):
+    """Solicitações de reabertura ou de cancelamento, com a encomenda, quem
+    pediu, o motivo, o nº de trabalhos e a situação (pendente/autorizado/
+    nao_autorizado)."""
+    prefixo = TIPOS_SOLICITACAO_PEDIDO.get(tipo)
+    if prefixo is None:
+        raise ValueError('Tipo de solicitação inválido.')
+    if situacao not in SITUACOES_PEDIDO:
+        situacao = 'pendentes'
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT * FROM (
+                SELECT s.id, s.descricao, s.data_pedido, s.data_decisao,
+                       s.id_encomenda,
+                       'ENC-' || LPAD(s.id_encomenda::text, 3, '0') AS encomenda,
+                       COALESCE(c.nome, en.cliente_nome_avulso, '') AS cliente,
+                       u.nome AS solicitante, tu.descricao AS tipo_solicitante,
+                       m.descricao AS motivo,
+                       (SELECT COUNT(*) FROM solicitacao_trabalho st
+                         WHERE st.id_solicitacao = s.id) AS trabalhos,
+                       es.descricao AS estado,
+                       CASE
+                           WHEN s.data_decisao IS NULL THEN 'pendente'
+                           WHEN LOWER(COALESCE(es.descricao, '')) SIMILAR TO
+                                '(recus|rejeit|não|nao|neg|indefer)%%'
+                               THEN 'nao_autorizado'
+                           ELSE 'autorizado'
+                       END AS situacao
+                FROM solicitacao s
+                JOIN tipo_solicitacao ts ON ts.id = s.id_tipo_solicitacao
+                LEFT JOIN encomenda en ON en.id = s.id_encomenda
+                LEFT JOIN cliente c ON c.id = en.id_cliente
+                LEFT JOIN utilizador u ON u.id = s.id_solicitante
+                LEFT JOIN tipo_utilizador tu ON tu.id = u.id_tipo_utilizador
+                LEFT JOIN motivo_solicitacao m ON m.id = s.id_motivo
+                LEFT JOIN estado es ON es.id = s.id_estado
+                WHERE LOWER(ts.descricao) LIKE %s
+            ) t
+            WHERE %s = 'todos'
+               OR (%s = 'pendentes' AND t.situacao = 'pendente')
+               OR (%s = 'autorizados' AND t.situacao = 'autorizado')
+               OR (%s = 'nao_autorizados' AND t.situacao = 'nao_autorizado')
+            ORDER BY (t.situacao = 'pendente') DESC, t.data_pedido DESC, t.id DESC
+        """, [prefixo + '%'] + [situacao] * 4)
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'descricao': linha[1],
+            'data_pedido': linha[2],
+            'data_decisao': linha[3],
+            'id_encomenda': linha[4],
+            'encomenda': linha[5],
+            'cliente': linha[6],
+            'solicitante': linha[7],
+            'tipo_solicitante': linha[8],
+            'motivo': linha[9],
+            'trabalhos': linha[10],
+            'estado': linha[11],
+            'situacao': linha[12],
+        }
+        for linha in linhas
+    ]
+
+
+def opcoes_solicitacao():
+    """Tipos de solicitação da página de detalhe (reabertura e cancelamento)
+    com os motivos de cada um:
+    {'reabertura': {'id_tipo', 'motivos': [{'id','descricao'}]}, 'cancelamento': {...}}"""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT ts.id, LOWER(ts.descricao), m.id, m.descricao
+            FROM tipo_solicitacao ts
+            LEFT JOIN motivo_solicitacao m ON m.id_tipo_solicitacao = ts.id
+            ORDER BY ts.id, m.id
+        """)
+        linhas = cursor.fetchall()
+
+    opcoes = {}
+    for id_tipo, descricao, id_motivo, motivo in linhas:
+        if descricao.startswith('reab'):
+            chave = 'reabertura'
+        elif descricao.startswith('cancel'):
+            chave = 'cancelamento'
+        else:
+            continue
+        tipo = opcoes.setdefault(chave, {'id_tipo': id_tipo, 'motivos': []})
+        if tipo['id_tipo'] == id_tipo and id_motivo is not None:
+            tipo['motivos'].append({'id': id_motivo, 'descricao': motivo})
+    return opcoes
+
+
+def solicitacao_pendente(id_solicitacao):
+    """True se a solicitação existe e ainda não foi decidida."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT 1 FROM solicitacao WHERE id = %s AND data_decisao IS NULL",
+            [id_solicitacao]
+        )
+        return cursor.fetchone() is not None
+
+
 def colocar_em_espera(id_trabalho, motivo, id_utilizador):
     with connection.cursor() as cursor:
         cursor.execute("""
@@ -1912,9 +2515,17 @@ def contar_utilizadores():
     with connection.cursor() as cursor:
         cursor.execute("""
             SELECT
-                (SELECT COUNT(*) FROM cliente),
-                (SELECT COUNT(*) FROM utilizador WHERE id_tipo_utilizador = 2)
-        """)
+                (SELECT COUNT(*)
+                 FROM cliente c
+                 JOIN utilizador u ON u.id = c.id_utilizador
+                 JOIN estado e ON e.id = u.id_estado
+                 WHERE LOWER(e.descricao) IN %s),
+                (SELECT COUNT(*)
+                 FROM utilizador u
+                 JOIN estado e ON e.id = u.id_estado
+                 WHERE u.id_tipo_utilizador = 2
+                   AND LOWER(e.descricao) IN %s)
+        """, [ESTADOS_PAINEL, ESTADOS_PAINEL])
         return cursor.fetchone()
 
 
@@ -1927,15 +2538,16 @@ def listar_clientes_painel(pesquisa):
                    COUNT(pt.id) AS total_trabalhos
             FROM cliente c
             JOIN utilizador u ON u.id = c.id_utilizador
-            LEFT JOIN estado e ON e.id = u.id_estado
+            JOIN estado e ON e.id = u.id_estado
             LEFT JOIN encomenda enc ON enc.id_cliente = c.id
             LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = enc.id
-            WHERE c.nome ILIKE %s
-               OR c.nif ILIKE %s
-               OR u.email ILIKE %s
+            WHERE LOWER(e.descricao) IN %s
+              AND (c.nome ILIKE %s
+                   OR c.nif ILIKE %s
+                   OR u.email ILIKE %s)
             GROUP BY u.id, c.nome, u.email, c.nif, e.descricao
             ORDER BY c.nome
-        """, [padrao, padrao, padrao])
+        """, [ESTADOS_PAINEL, padrao, padrao, padrao])
         linhas = cursor.fetchall()
 
     return [
@@ -1958,11 +2570,12 @@ def listar_colaboradores_painel(pesquisa):
         cursor.execute("""
             SELECT u.id, u.nome, u.email, e.descricao
             FROM utilizador u
-            LEFT JOIN estado e ON e.id = u.id_estado
+            JOIN estado e ON e.id = u.id_estado
             WHERE u.id_tipo_utilizador = 2
+              AND LOWER(e.descricao) IN %s
               AND (u.nome ILIKE %s OR u.email ILIKE %s)
             ORDER BY u.nome
-        """, [padrao, padrao])
+        """, [ESTADOS_PAINEL, padrao, padrao])
         linhas = cursor.fetchall()
 
     return [
@@ -1974,6 +2587,234 @@ def listar_colaboradores_painel(pesquisa):
         }
         for linha in linhas
     ]
+
+
+# ==============================================================
+# EDIÇÃO DE UTILIZADORES (administrador)
+# ==============================================================
+
+def listar_estados_painel():
+    """Estados que o administrador pode escolher (Ativo / Inativo)."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM estado
+            WHERE LOWER(descricao) IN %s
+            ORDER BY descricao
+        """, [ESTADOS_PAINEL])
+        return [{'id': l[0], 'descricao': l[1]} for l in cursor.fetchall()]
+
+
+def nif_existe_outro(nif, id_cliente):
+    """True se o NIF já pertence a um cliente diferente de id_cliente."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT 1 FROM cliente WHERE nif = %s AND id <> %s LIMIT 1",
+            [nif, id_cliente]
+        )
+        return cursor.fetchone() is not None
+
+
+def obter_utilizador_detalhe(id_utilizador):
+    """Toda a informação de um cliente ou colaborador, para o modal de edição.
+    Devolve None se não existir ou se for administrador."""
+    utilizador = obter_utilizador(id_utilizador)
+
+    if utilizador is None or utilizador[6] not in (TIPO_COLABORADOR, TIPO_CLIENTE):
+        return None
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT descricao FROM estado WHERE id = %s", [utilizador[7]])
+        linha = cursor.fetchone()
+
+    detalhe = {
+        'id': utilizador[0],
+        'tipo': 'cliente' if utilizador[6] == TIPO_CLIENTE else 'colaborador',
+        'id_tipo_utilizador': utilizador[6],
+        'nome': utilizador[1],
+        'email': utilizador[2],
+        'cargo': utilizador[4],
+        'data_registo': utilizador[5],
+        'id_estado': utilizador[7],
+        'estado': linha[0] if linha else None,
+        'estados': listar_estados_painel(),
+    }
+
+    if utilizador[6] == TIPO_CLIENTE:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT id, nif, telefone, data_aprovacao
+                FROM cliente
+                WHERE id_utilizador = %s
+            """, [id_utilizador])
+            cliente = cursor.fetchone()
+
+            id_cliente = cliente[0] if cliente else None
+            moradas = []
+            total_trabalhos = 0
+
+            if id_cliente is not None:
+                cursor.execute("""
+                    SELECT id, morada
+                    FROM morada
+                    WHERE id_cliente = %s
+                    ORDER BY id
+                """, [id_cliente])
+                moradas = [{'id': m[0], 'morada': m[1]} for m in cursor.fetchall()]
+
+                cursor.execute("""
+                    SELECT COUNT(pt.id)
+                    FROM encomenda enc
+                    JOIN pedido_trabalho pt ON pt.id_encomenda = enc.id
+                    WHERE enc.id_cliente = %s
+                """, [id_cliente])
+                total_trabalhos = cursor.fetchone()[0]
+
+        detalhe.update({
+            'id_cliente': id_cliente,
+            'nif': cliente[1] if cliente else '',
+            'telefone': cliente[2] if cliente else '',
+            'data_aprovacao': cliente[3] if cliente else None,
+            'moradas': moradas,
+            'total_trabalhos': total_trabalhos,
+        })
+
+    return detalhe
+
+
+def _validar_moradas_edicao(moradas, ids_existentes):
+    """Devolve [(id_ou_None, texto)] validado. Cada morada pode trazer o id de
+    uma morada já existente (é atualizada) ou não (é criada)."""
+    if not isinstance(moradas, list):
+        raise ValueError('As moradas têm de ser enviadas como lista.')
+
+    limpas = []
+    vistos = set()
+
+    for m in moradas:
+        if isinstance(m, dict):
+            id_morada, texto = m.get('id'), limpar(m.get('morada'))
+        else:
+            id_morada, texto = None, limpar(m)
+
+        if not texto:
+            continue
+
+        if id_morada in (None, ''):
+            id_morada = None
+        else:
+            try:
+                id_morada = int(id_morada)
+            except (TypeError, ValueError):
+                raise ValueError('Morada inválida.')
+            if id_morada not in ids_existentes or id_morada in vistos:
+                raise ValueError('Morada inválida.')
+            vistos.add(id_morada)
+
+        limpas.append((id_morada, texto))
+
+    if not limpas:
+        raise ValueError('Indica pelo menos uma morada.')
+    if len(limpas) > MAX_MORADAS:
+        raise ValueError(f'Não podes indicar mais de {MAX_MORADAS} moradas.')
+    if any(len(t) > 255 for _, t in limpas):
+        raise ValueError('Cada morada não pode ultrapassar 255 caracteres.')
+
+    return limpas
+
+
+def atualizar_utilizador_admin(id_utilizador, nome, email, id_estado,
+                               telefone='', nif='', moradas=None, cargo=None):
+    """O administrador edita um cliente ou colaborador (a palavra-passe não muda).
+    Devolve False se o utilizador não existir. Levanta ValueError com a mensagem a mostrar."""
+    detalhe = obter_utilizador_detalhe(id_utilizador)
+
+    if detalhe is None:
+        return False
+
+    nome = limpar(nome)
+    email = limpar(email)
+
+    validar_nome(nome)
+    validar_email(email)
+
+    existente = obter_utilizador_por_email(email)
+    if existente is not None and existente[0] != id_utilizador:
+        raise ValueError('Este email já está associado a outro utilizador.')
+
+    try:
+        id_estado = int(id_estado)
+    except (TypeError, ValueError):
+        raise ValueError('Estado inválido.')
+
+    permitidos = {e['id'] for e in detalhe['estados']} | {detalhe['id_estado']}
+    if id_estado not in permitidos:
+        raise ValueError('Estado inválido.')
+
+    eh_cliente = detalhe['tipo'] == 'cliente'
+    cargo_final = detalhe['cargo']
+
+    if eh_cliente:
+        if detalhe['id_cliente'] is None:
+            raise ValueError('Este utilizador não tem ficha de cliente associada.')
+
+        telefone = limpar(telefone)
+        nif = limpar(nif)
+
+        validar_telefone(telefone)
+        validar_nif(nif)
+
+        if nif_existe_outro(nif, detalhe['id_cliente']):
+            raise ValueError('Já existe um cliente registado com este NIF.')
+
+        moradas = _validar_moradas_edicao(
+            moradas, {m['id'] for m in detalhe['moradas']}
+        )
+    else:
+        cargo_final = limpar(cargo) or None
+        if cargo_final is not None and len(cargo_final) > 60:
+            raise ValueError('O cargo não pode ultrapassar 60 caracteres.')
+
+    try:
+        # Tudo ou nada: se algo falhar, nada fica alterado.
+        with transaction.atomic():
+            atualizar_utilizador(
+                id_utilizador, nome, email, None, cargo_final,
+                detalhe['id_tipo_utilizador'], id_estado
+            )
+
+            if eh_cliente:
+                id_cliente = detalhe['id_cliente']
+
+                atualizar_cliente(
+                    id_cliente, nome, nif, telefone,
+                    detalhe['data_aprovacao'], id_utilizador
+                )
+
+                manter = {i for i, _ in moradas if i is not None}
+
+                for m in detalhe['moradas']:
+                    if m['id'] in manter:
+                        continue
+                    try:
+                        with transaction.atomic():
+                            eliminar_morada(m['id'])
+                    except IntegrityError:
+                        raise ValueError(
+                            'Não é possível remover a morada "' + m['morada'] +
+                            '" porque já está associada a encomendas.'
+                        )
+
+                # O nome da clínica das moradas acompanha o nome do cliente.
+                for id_morada, texto in moradas:
+                    if id_morada is None:
+                        inserir_morada(nome, texto, id_cliente)
+                    else:
+                        atualizar_morada(id_morada, nome, texto, id_cliente)
+    except IntegrityError:
+        raise ValueError('Já existe um utilizador com estes dados.')
+
+    return True
 
 
 # ==============================================================
@@ -2024,7 +2865,8 @@ def _password_temporaria():
     return ''.join(secrets.choice(alfabeto) for _ in range(12))
 
 
-def criar_utilizador_admin(tipo, nome, email, telefone='', nif='', morada=''):
+def criar_utilizador_admin(tipo, nome, email, telefone='', nif='', morada='',
+                           moradas=None):
     """O administrador cria um cliente ou um colaborador já ativo.
     Devolve (id_utilizador, palavra-passe temporária).
     Levanta ValueError com a mensagem a mostrar."""
@@ -2042,7 +2884,8 @@ def criar_utilizador_admin(tipo, nome, email, telefone='', nif='', morada=''):
     if tipo == 'cliente':
         telefone = limpar(telefone)
         nif = limpar(nif)
-        moradas = validar_moradas([morada])
+        # Aceita uma lista de moradas (até MAX_MORADAS); 'morada' mantém-se por compatibilidade.
+        moradas = validar_moradas(moradas if moradas is not None else [morada])
 
         validar_telefone(telefone)
         validar_nif(nif)
@@ -2070,7 +2913,8 @@ def criar_utilizador_admin(tipo, nome, email, telefone='', nif='', morada=''):
                 id_cliente = inserir_cliente(
                     nome, nif, telefone, timezone.now(), id_utilizador
                 )
-                inserir_morada(nome, moradas[0], id_cliente)
+                for morada_cliente in moradas:
+                    inserir_morada(nome, morada_cliente, id_cliente)
     except IntegrityError:
         raise ValueError('Já existe um utilizador com estes dados.')
 
@@ -2093,3 +2937,143 @@ def obter_id_cliente_por_utilizador(id_utilizador):
         cursor.execute("SELECT id FROM cliente WHERE id_utilizador = %s", [id_utilizador])
         linha = cursor.fetchone()
         return linha[0] if linha else None
+
+
+# ==============================================================
+# ENCOMENDAS COM NOMES (para os dashboards): só leitura, com JOIN
+# ==============================================================
+
+def listar_encomendas_resumo():
+    """Cada encomenda com o nome do cliente, o nome do estado, os tipos de
+    trabalho e o nº de trabalhos (peças). Não altera nenhuma tabela."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT e.id, e.medico_nome, e.data_criacao, e.data_limite,
+                   e.prazo_dias_uteis, e.id_cliente,
+                   COALESCE(c.nome, e.cliente_nome_avulso) AS cliente_nome,
+                   e.id_estado, es.descricao AS estado,
+                   COUNT(pt.id) AS total_trabalhos,
+                   COALESCE(
+                       ARRAY_AGG(tt.descricao ORDER BY pt.id)
+                           FILTER (WHERE pt.id IS NOT NULL),
+                       ARRAY[]::text[]
+                   ) AS tipos_trabalho
+            FROM encomenda e
+            LEFT JOIN cliente c ON c.id = e.id_cliente
+            LEFT JOIN estado es ON es.id = e.id_estado
+            LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = e.id
+            LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+            GROUP BY e.id, e.medico_nome, e.data_criacao, e.data_limite,
+                     e.prazo_dias_uteis, e.id_cliente, c.nome,
+                     e.cliente_nome_avulso, e.id_estado, es.descricao
+            ORDER BY e.data_criacao DESC, e.id DESC
+        """)
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'medico_nome': linha[1],
+            'data_criacao': linha[2],
+            'data_limite': linha[3],
+            'prazo_dias_uteis': linha[4],
+            'id_cliente': linha[5],
+            'cliente_nome': linha[6],
+            'id_estado': linha[7],
+            'estado': linha[8],
+            'total_trabalhos': linha[9],
+            'tipos_trabalho': linha[10],
+        }
+        for linha in linhas
+    ]
+
+
+def listar_trabalhos_da_encomenda(id_encomenda):
+    """Os trabalhos de uma encomenda, com o nome do tipo, do estado e do material."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT pt.id, pt.id_tipo_trabalho, tt.descricao,
+                   pt.id_estado, es.descricao,
+                   pt.cor, pt.dentes, pt.data_proxima_consulta,
+                   pt.e_digital, pt.material_da_clinica,
+                   COALESCE(m.nome, pt.material_desc), pt.material_obs
+            FROM pedido_trabalho pt
+            LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+            LEFT JOIN estado es ON es.id = pt.id_estado
+            LEFT JOIN material m ON m.id = pt.id_material
+            WHERE pt.id_encomenda = %s
+            ORDER BY pt.id
+        """, [id_encomenda])
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'id_tipo_trabalho': linha[1],
+            'tipo_trabalho': linha[2],
+            'id_estado': linha[3],
+            'estado': linha[4],
+            'cor': linha[5],
+            'dentes': linha[6],
+            'data_proxima_consulta': linha[7],
+            'e_digital': linha[8],
+            'material_da_clinica': linha[9],
+            'material': linha[10],
+            'material_obs': linha[11],
+        }
+        for linha in linhas
+    ]
+
+
+def obter_encomenda_detalhe(id_encomenda):
+    """Uma encomenda com os nomes do cliente, paciente, estado e de quem
+    a criou/aceitou, para a página de detalhe. None se não existir."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT en.id, 'ENC-' || LPAD(en.id::text, 3, '0'),
+                   en.id_cliente, COALESCE(c.nome, en.cliente_nome_avulso, ''),
+                   c.nif, c.telefone, en.morada_avulsa,
+                   en.medico_nome,
+                   p.identificador, p.sexo, en.paciente_idade,
+                   en.observacoes_cliente, en.motivo_standby,
+                   en.data_criacao, en.data_aceitacao, en.prazo_dias_uteis,
+                   en.data_limite, en.data_finalizacao,
+                   en.id_estado, es.descricao,
+                   uc.nome, ua.nome
+            FROM encomenda en
+            LEFT JOIN cliente c ON c.id = en.id_cliente
+            LEFT JOIN paciente p ON p.id = en.id_paciente
+            LEFT JOIN estado es ON es.id = en.id_estado
+            LEFT JOIN utilizador uc ON uc.id = en.id_criado_por
+            LEFT JOIN utilizador ua ON ua.id = en.id_aceite_por
+            WHERE en.id = %s
+        """, [id_encomenda])
+        linha = cursor.fetchone()
+
+    if linha is None:
+        return None
+
+    return {
+        'id': linha[0],
+        'referencia': linha[1],
+        'id_cliente': linha[2],
+        'cliente': linha[3],
+        'cliente_nif': linha[4],
+        'cliente_telefone': linha[5],
+        'morada': linha[6],
+        'medico': linha[7],
+        'paciente': linha[8],
+        'paciente_sexo': linha[9],
+        'paciente_idade': linha[10],
+        'observacoes': linha[11],
+        'motivo_standby': linha[12],
+        'data_criacao': linha[13],
+        'data_aceitacao': linha[14],
+        'prazo_dias_uteis': linha[15],
+        'data_limite': linha[16],
+        'data_finalizacao': linha[17],
+        'id_estado': linha[18],
+        'estado': linha[19],
+        'criado_por': linha[20],
+        'aceite_por': linha[21],
+    }

@@ -1,0 +1,1002 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block title %}Encomendas | Administrador{% endblock %}
+
+{% block extra_css %}
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}?v=10">
+{% endblock %}
+
+{% block content %}
+
+<div class="enc-page">
+
+    <!-- Mensagens (ex.: "Encomenda criada com sucesso." ou o erro da API) -->
+    {% if messages %}
+        <div class="enc-mensagens">
+            {% for message in messages %}
+                <div class="enc-mensagem {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <!-- Cabeçalho e separador -->
+    <div class="enc-topbar">
+
+        <nav class="enc-tabs">
+            <span class="enc-tab active">
+                ENCOMENDAS ({{ total_encomendas|default:"0" }})
+            </span>
+        </nav>
+
+        <button type="button"
+                class="enc-create-btn"
+                title="Criar encomenda"
+                data-bs-toggle="modal"
+                data-bs-target="#modalNovaEncomenda">
+            +CRIAR
+        </button>
+
+    </div>
+
+    <!-- Pesquisa e filtro por estado -->
+    <form method="GET"
+          action="{% url 'encomendas_admin' %}"
+          class="enc-filtros">
+
+        <input
+            type="search"
+            name="pesquisa"
+            class="enc-search"
+            placeholder="Pesquisar por clínica, tipo ou referência..."
+            autocomplete="off"
+            value="{{ pesquisa|default:'' }}">
+
+        <select name="estado" class="enc-estado" aria-label="Filtrar por estado">
+            <option value="">Todos os estados</option>
+            {% for estado in estados %}
+                <option value="{{ estado.id }}"
+                        {% if estado_atual == estado.id|stringformat:"s" %}selected{% endif %}>
+                    {{ estado.descricao }}
+                </option>
+            {% endfor %}
+        </select>
+
+    </form>
+
+    <!-- Lista de encomendas -->
+    <section class="enc-list">
+
+        {% for encomenda in encomendas %}
+
+            <article class="enc-row">
+
+                <div class="enc-info">
+
+                    <div class="enc-name-line">
+
+                        <span class="enc-ref">{{ encomenda.referencia }}</span>
+
+                        <h2>{{ encomenda.cliente|default:"—" }}</h2>
+
+                        {% if encomenda.estado %}
+                            <span class="enc-status {{ encomenda.classe_estado }}">
+                                {{ encomenda.estado }}
+                            </span>
+                        {% endif %}
+
+                    </div>
+
+                    <p>{{ encomenda.tipos|default:"—" }}</p>
+
+                </div>
+
+                <div class="enc-actions">
+
+                    <div class="enc-resumo">
+
+                        <span class="enc-pecas">
+                            <strong>{{ encomenda.pecas }}</strong>
+                            {% if encomenda.pecas == 1 %}peça{% else %}peças{% endif %}
+                        </span>
+
+                        <span class="enc-prazo">
+                            {% if encomenda.prazo %}Prazo: {{ encomenda.prazo }}{% else %}Sem prazo{% endif %}
+                        </span>
+
+                    </div>
+
+                    <a class="enc-open-btn"
+                       href="{% url 'encomenda_detalhe' encomenda.id %}"
+                       aria-label="Ver {{ encomenda.referencia }}">
+                        &rsaquo;
+                    </a>
+
+                </div>
+
+            </article>
+
+        {% empty %}
+
+            <div class="enc-empty">
+                {% if total_encomendas == 0 %}
+                    <p>Ainda não existem encomendas.</p>
+                {% else %}
+                    <p>Não foram encontradas encomendas.</p>
+                {% endif %}
+            </div>
+
+        {% endfor %}
+
+    </section>
+
+</div>
+
+<!-- ==========================================================
+     MODAL CRIAR ENCOMENDA (3 passos)
+     ========================================================== -->
+<div class="modal fade"
+     id="modalNovaEncomenda"
+     tabindex="-1"
+     aria-labelledby="tituloCriarEncomenda"
+     aria-hidden="true"
+     data-bs-backdrop="static">
+
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable enc-modal-dialog">
+
+        <form class="modal-content enc-modal"
+              id="formCriarEncomenda"
+              method="POST"
+              action="{% url 'encomendas_admin' %}"
+              enctype="multipart/form-data"
+              novalidate>
+
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="criar">
+
+            <div class="modal-header">
+                <div>
+                    <p class="enc-modal-kicker">CRIAR ENCOMENDA</p>
+                    <h5 class="modal-title" id="tituloCriarEncomenda">Paciente</h5>
+                </div>
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Fechar"></button>
+            </div>
+
+            <!-- Barra de progresso dos 3 passos -->
+            <div class="enc-passos" aria-hidden="true">
+                <span class="enc-passo-barra ativo" data-passo="1"></span>
+                <span class="enc-passo-barra" data-passo="2"></span>
+                <span class="enc-passo-barra" data-passo="3"></span>
+            </div>
+
+            <div class="modal-body">
+
+                <p class="enc-modal-erro" id="erroCriarEncomenda" role="alert" hidden></p>
+
+                <!-- PASSO 1: PACIENTE -->
+                <section class="enc-passo" data-passo="1" data-titulo="Paciente">
+
+                    <div class="enc-form-group">
+                        <label for="encCliente">CLIENTE</label>
+                        <select id="encCliente" name="id_cliente" required>
+                            <option value="">Seleccionar cliente...</option>
+                            <option value="avulso">Cliente não registado</option>
+                            {% for cliente in clientes_ativos %}
+                                <option value="{{ cliente.id }}" data-moradas="{{ cliente.moradas_json }}">{{ cliente.nome }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Cliente não registado: o nome escreve-se à mão -->
+                    <div class="enc-form-group" id="encGrupoClienteNome" hidden>
+                        <label for="encClienteNome">NOME DO CLIENTE</label>
+                        <input type="text"
+                               id="encClienteNome"
+                               name="cliente_nome_avulso"
+                               maxlength="120"
+                               placeholder="Nome do cliente ou da clínica"
+                               autocomplete="off"
+                               required
+                               disabled>
+                    </div>
+
+                    <div class="enc-form-group">
+                        <label for="encMorada" id="encMoradaLabel">MORADA</label>
+                        <select id="encMorada" name="morada" required disabled>
+                            <option value="">Seleccione primeiro um cliente</option>
+                        </select>
+                        <!-- Cliente não registado: a morada escreve-se à mão -->
+                        <input type="text"
+                               id="encMoradaTexto"
+                               name="morada_avulsa"
+                               maxlength="255"
+                               placeholder="Morada completa"
+                               autocomplete="off"
+                               required
+                               disabled
+                               hidden>
+                    </div>
+
+                    <div class="enc-form-group">
+                        <label for="encMedico">MÉDICO</label>
+                        <input type="text"
+                               id="encMedico"
+                               name="medico_nome"
+                               maxlength="120"
+                               placeholder="Nome do médico"
+                               autocomplete="off"
+                               required>
+                    </div>
+
+                    <div class="enc-form-group">
+                        <label for="encPaciente">NOME DO PACIENTE</label>
+                        <input type="text"
+                               id="encPaciente"
+                               name="paciente_identificador"
+                               maxlength="60"
+                               placeholder="Nome completo"
+                               autocomplete="off"
+                               required>
+                    </div>
+
+                    <div class="enc-form-linha">
+
+                        <fieldset class="enc-form-group enc-sexo">
+                            <legend>SEXO</legend>
+                            <div class="enc-sexo-opcoes">
+                                <label class="enc-sexo-btn">
+                                    <input type="radio" name="paciente_sexo" value="M" required>
+                                    <span>MASCULINO</span>
+                                </label>
+                                <label class="enc-sexo-btn">
+                                    <input type="radio" name="paciente_sexo" value="F">
+                                    <span>FEMININO</span>
+                                </label>
+                                <label class="enc-sexo-btn">
+                                    <input type="radio" name="paciente_sexo" value="O">
+                                    <span>OUTRO</span>
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <div class="enc-form-group">
+                            <label for="encIdade">IDADE</label>
+                            <input type="number"
+                                   id="encIdade"
+                                   name="paciente_idade"
+                                   min="0"
+                                   max="130"
+                                   step="1"
+                                   inputmode="numeric"
+                                   placeholder="Ex: 42"
+                                   required>
+                        </div>
+
+                    </div>
+
+                </section>
+
+                <!-- PASSO 2: TRABALHOS -->
+                <section class="enc-passo enc-passo-largo" data-passo="2" data-titulo="Trabalhos" hidden>
+
+                    <p class="enc-seccao-titulo">TRABALHOS DA ENCOMENDA</p>
+
+                    <!-- Os cartões "Trabalho N" são criados pelo JS a partir do <template> abaixo -->
+                    <div class="enc-trabalhos" id="encTrabalhos"></div>
+
+                    <div class="enc-adicionar-wrap">
+                        <button type="button" class="enc-btn-adicionar" id="encAdicionarTrabalho">
+                            + ADICIONAR TRABALHO
+                        </button>
+                    </div>
+
+                </section>
+
+                <!-- PASSO 3: CONFIRMAR (resumo de tudo o que foi preenchido; montado pelo JS) -->
+                <section class="enc-passo enc-passo-largo" data-passo="3" data-titulo="Confirmar" hidden>
+                    <div class="enc-resumo-lista" id="encResumo"></div>
+                </section>
+
+            </div>
+
+            <div class="modal-footer enc-modal-footer">
+                <button type="button" class="enc-btn-cancelar" data-bs-dismiss="modal" id="encCancelar">
+                    CANCELAR
+                </button>
+                <button type="button" class="enc-btn-anterior" id="encAnterior" hidden>
+                    &larr; VOLTAR
+                </button>
+                <button type="button" class="enc-btn-seguinte" id="encSeguinte" disabled>
+                    SEGUINTE &rarr;
+                </button>
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+<!-- Modelo de um cartão "Trabalho N" (o JS troca __N__ pelo número do trabalho) -->
+<template id="tplTrabalho">
+    <article class="enc-trabalho" data-trabalho="__N__">
+
+        <header class="enc-trabalho-topo">
+            <h3 class="enc-trabalho-titulo">Trabalho __N__</h3>
+            <button type="button" class="enc-trabalho-remover" aria-label="Remover trabalho">REMOVER</button>
+        </header>
+
+        <div class="enc-trabalho-corpo">
+
+            <!-- Serviço (tipo de trabalho): os serviços ativos criados em Configurações -->
+            <div class="enc-form-group">
+                <select name="trabalho___N___servico" aria-label="Serviço">
+                    <option value="">Serviços — Selecionar</option>
+                    {% for servico in servicos_ativos %}
+                        <option value="{{ servico.id }}">{{ servico.descricao }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="enc-form-linha">
+
+                <fieldset class="enc-form-group enc-escolha">
+                    <legend>NATUREZA</legend>
+                    <div class="enc-opcoes enc-opcoes-2">
+                        <label class="enc-opcao-btn">
+                            <input type="radio" name="trabalho___N___natureza" value="fisico" required>
+                            <span>FÍSICO</span>
+                        </label>
+                        <label class="enc-opcao-btn">
+                            <input type="radio" name="trabalho___N___natureza" value="digital">
+                            <span>DIGITAL</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="enc-form-group enc-escolha">
+                    <legend>ORIGEM DO MATERIAL</legend>
+                    <div class="enc-opcoes enc-opcoes-2">
+                        <label class="enc-opcao-btn">
+                            <input type="radio" name="trabalho___N___origem" value="laboratorio" required>
+                            <span>LABORATÓRIO</span>
+                        </label>
+                        <label class="enc-opcao-btn">
+                            <input type="radio" name="trabalho___N___origem" value="clinica">
+                            <span>CLÍNICA</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+            </div>
+
+            <!-- FÍSICO: texto, ficheiros e descrição -->
+            <div class="enc-bloco-natureza" data-natureza="fisico" hidden>
+
+                <div class="enc-form-group">
+                    <label for="trabalho___N___material">MATERIAL FÍSICO</label>
+                    <input type="text"
+                           id="trabalho___N___material"
+                           name="trabalho___N___material"
+                           maxlength="255"
+                           placeholder="Ex.: impressão, modelo em gesso, registo de mordida..."
+                           autocomplete="off"
+                           required
+                           disabled>
+                </div>
+
+                <div class="enc-form-group">
+                    <span class="enc-label">FICHEIROS</span>
+                    <label class="enc-anexo-btn">
+                        <input type="file" name="trabalho___N___ficheiros" multiple disabled>
+                        <span>ANEXAR FICHEIROS</span>
+                    </label>
+                    <ul class="enc-anexo-lista"></ul>
+                </div>
+
+                <div class="enc-form-group">
+                    <label for="trabalho___N___descricao">DESCRIÇÃO</label>
+                    <textarea id="trabalho___N___descricao"
+                              name="trabalho___N___descricao"
+                              rows="3"
+                              maxlength="1000"
+                              placeholder="Descreva o material enviado"
+                              disabled></textarea>
+                </div>
+
+            </div>
+
+            <!-- DIGITAL: só ficheiros STL, ZIP e fotografias (um ou outro) -->
+            <div class="enc-bloco-natureza" data-natureza="digital" hidden>
+
+                <div class="enc-form-linha">
+
+                    <div class="enc-form-group">
+                        <span class="enc-label">FICHEIROS STL E ZIP</span>
+                        <label class="enc-anexo-btn">
+                            <input type="file" name="trabalho___N___stl_zip" accept=".stl,.zip" multiple disabled>
+                            <span>ANEXAR FICHEIROS</span>
+                        </label>
+                        <ul class="enc-anexo-lista"></ul>
+                    </div>
+
+                    <div class="enc-form-group">
+                        <span class="enc-label">FOTOGRAFIAS</span>
+                        <label class="enc-anexo-btn">
+                            <input type="file" name="trabalho___N___fotografias" accept="image/*" multiple disabled>
+                            <span>ANEXAR FOTOGRAFIAS</span>
+                        </label>
+                        <ul class="enc-anexo-lista"></ul>
+                    </div>
+
+                </div>
+
+                <p class="enc-ajuda">Anexe pelo menos um ficheiro STL/ZIP ou uma fotografia.</p>
+
+            </div>
+
+            <div class="enc-form-linha">
+
+                <div class="enc-form-group">
+                    <label for="trabalho___N___cor">COR DA PEÇA</label>
+                    <select id="trabalho___N___cor" name="trabalho___N___cor">
+                        <option value="">Seleccionar cor...</option>
+                        <option value="A1">A1</option>
+                        <option value="A2">A2</option>
+                        <option value="A3">A3</option>
+                        <option value="A3.5">A3.5</option>
+                        <option value="A4">A4</option>
+                        <option value="B1">B1</option>
+                        <option value="B2">B2</option>
+                        <option value="B3">B3</option>
+                        <option value="B4">B4</option>
+                        <option value="C1">C1</option>
+                        <option value="C2">C2</option>
+                        <option value="C3">C3</option>
+                        <option value="C4">C4</option>
+                        <option value="D2">D2</option>
+                        <option value="D3">D3</option>
+                        <option value="D4">D4</option>
+                        <option value="BL1">BL1</option>
+                        <option value="BL2">BL2</option>
+                        <option value="BL3">BL3</option>
+                        <option value="BL4">BL4</option>
+                    </select>
+                </div>
+
+                <div class="enc-form-group">
+                    <label for="trabalho___N___consulta">PRÓXIMA CONSULTA</label>
+                    <input type="date"
+                           id="trabalho___N___consulta"
+                           name="trabalho___N___proxima_consulta"
+                           class="enc-data">
+                </div>
+
+            </div>
+
+            <!-- Dentes -->
+            <div class="enc-form-group enc-dentes">
+                <span class="enc-label">DENTES</span>
+                <p class="enc-dentes-ajuda">Seleccione os dentes sobre os quais incide este trabalho.</p>
+
+                <input type="hidden" name="trabalho___N___dentes" class="enc-dentes-valor">
+
+                <!-- Odontograma (numeração FDI): cada dente é clicável e muda de cor ao ser escolhido -->
+                <div class="enc-odontograma">
+                    {% include 'laboratorio/components/odontograma_dentes.svg' %}
+                </div>
+            </div>
+
+        </div>
+
+    </article>
+</template>
+
+{# O código do modal fica aqui, na própria página, para funcionar sempre
+   (mesmo que o navegador tenha guardado uma versão antiga do encomendas.js). #}
+<script>
+// ==============================================================
+// MODAL "CRIAR ENCOMENDA" (3 passos)
+// Os clientes ativos e as moradas vêm da API (através da view do site):
+// cada opção da lista de clientes traz as suas moradas em data-moradas.
+// ==============================================================
+(function () {
+    const modal = document.getElementById('modalNovaEncomenda');
+    if (!modal) return;
+
+    const formulario = document.getElementById('formCriarEncomenda');
+    const titulo = document.getElementById('tituloCriarEncomenda');
+    const erro = document.getElementById('erroCriarEncomenda');
+    const selCliente = document.getElementById('encCliente');
+    const selMorada = document.getElementById('encMorada');
+    const btnSeguinte = document.getElementById('encSeguinte');
+    const btnAnterior = document.getElementById('encAnterior');
+    const btnCancelar = document.getElementById('encCancelar');
+    const passos = modal.querySelectorAll('.enc-passo');
+    const barras = modal.querySelectorAll('.enc-passo-barra');
+    const TOTAL_PASSOS = passos.length;
+
+    let passoAtual = 1;
+
+    function opcao(valor, texto) {
+        const o = document.createElement('option');
+        o.value = valor;
+        o.textContent = texto;
+        return o;
+    }
+
+    // A morada é a da ficha do cliente: com uma só fica escolhida,
+    // com várias é preciso escolher uma.
+    function moradasDoCliente() {
+        const escolhido = selCliente.options[selCliente.selectedIndex];
+        if (!escolhido || !escolhido.value) return null;
+        try {
+            return JSON.parse(escolhido.dataset.moradas || '[]')
+                .map(m => (typeof m === 'string' ? m : m.morada))
+                .filter(Boolean);
+        } catch (e) {
+            return [];
+        }
+    }
+
+    const grupoClienteNome = document.getElementById('encGrupoClienteNome');
+    const inpClienteNome = document.getElementById('encClienteNome');
+    const inpMoradaTexto = document.getElementById('encMoradaTexto');
+    const lblMorada = document.getElementById('encMoradaLabel');
+
+    function clienteNaoRegistado() {
+        return selCliente.value === 'avulso';
+    }
+
+    // Cliente não registado: nome e morada em caixas de texto
+    // (a lista de moradas fica escondida e desativada).
+    function mostrarClienteNaoRegistado(ativo) {
+        grupoClienteNome.hidden = !ativo;
+        inpClienteNome.disabled = !ativo;
+        inpMoradaTexto.hidden = !ativo;
+        inpMoradaTexto.disabled = !ativo;
+        selMorada.hidden = ativo;
+        lblMorada.htmlFor = ativo ? 'encMoradaTexto' : 'encMorada';
+    }
+
+    function preencherMoradas() {
+        const avulso = clienteNaoRegistado();
+        mostrarClienteNaoRegistado(avulso);
+        selMorada.innerHTML = '';
+
+        if (avulso) {
+            selMorada.appendChild(opcao('', ''));
+            selMorada.disabled = true;
+            atualizarBotoes();
+            inpClienteNome.focus();
+            return;
+        }
+
+        const moradas = moradasDoCliente();
+
+        if (moradas === null) {
+            selMorada.appendChild(opcao('', 'Seleccione primeiro um cliente'));
+            selMorada.disabled = true;
+        } else if (moradas.length === 0) {
+            selMorada.appendChild(opcao('', 'Este cliente não tem moradas na ficha'));
+            selMorada.disabled = true;
+        } else if (moradas.length === 1) {
+            // Só uma morada: vai logo escolhida.
+            selMorada.appendChild(opcao(moradas[0], moradas[0]));
+            selMorada.value = moradas[0];
+            selMorada.disabled = false;
+        } else {
+            // Várias moradas: é preciso escolher qual.
+            selMorada.appendChild(opcao('', 'Seleccionar morada...'));
+            moradas.forEach(m => selMorada.appendChild(opcao(m, m)));
+            selMorada.disabled = false;
+        }
+        atualizarBotoes();
+    }
+
+    function passoValido(numero) {
+        const seccao = modal.querySelector('.enc-passo[data-passo="' + numero + '"]');
+
+        // A morada só fica desativada quando ainda não há morada para escolher.
+        if (numero === 1 && !clienteNaoRegistado() && selMorada.disabled) return false;
+
+        // Campos desativados (ex.: os da natureza não escolhida) não contam.
+        const campos = seccao.querySelectorAll('input, select, textarea');
+        for (const campo of campos) {
+            if (!campo.disabled && !campo.checkValidity()) return false;
+        }
+
+        if (numero === 2) {
+            const trabalhos = listaTrabalhos.querySelectorAll('.enc-trabalho');
+            if (!trabalhos.length) return false;
+            for (const trabalho of trabalhos) {
+                if (!trabalhoValido(trabalho)) return false;
+            }
+        }
+        return true;
+    }
+
+    function mostrarErro(texto) {
+        erro.textContent = texto || '';
+        erro.hidden = !texto;
+    }
+
+    function irPara(numero) {
+        passoAtual = numero;
+        passos.forEach(function (p) {
+            p.hidden = Number(p.dataset.passo) !== numero;
+            if (!p.hidden) titulo.textContent = p.dataset.titulo;
+        });
+        barras.forEach(function (b) {
+            b.classList.toggle('ativo', Number(b.dataset.passo) <= numero);
+        });
+        btnAnterior.hidden = numero === 1;
+        btnCancelar.hidden = numero !== 1;
+        btnSeguinte.innerHTML = numero === TOTAL_PASSOS ? 'CONFIRMAR' : 'SEGUINTE &rarr;';
+        btnSeguinte.classList.toggle('enc-btn-confirmar', numero === TOTAL_PASSOS);
+        if (numero === TOTAL_PASSOS) montarResumo();
+        mostrarErro('');
+        atualizarBotoes();
+        modal.querySelector('.modal-body').scrollTop = 0;
+    }
+
+    // ----------------------------------------------------------
+    // PASSO 3: RESUMO PARA CONFIRMAR
+    // (o texto é sempre posto com textContent, nunca como HTML)
+    // ----------------------------------------------------------
+    const resumo = document.getElementById('encResumo');
+
+    function el(tag, classe, texto) {
+        const e = document.createElement(tag);
+        if (classe) e.className = classe;
+        if (texto !== undefined && texto !== null) e.textContent = texto;
+        return e;
+    }
+
+    function textoOpcao(select) {
+        const o = select && select.options[select.selectedIndex];
+        return o && o.value ? o.textContent.trim() : '';
+    }
+
+    function textoEscolhido(contexto, nome) {
+        const r = contexto.querySelector('input[name$="' + nome + '"]:checked');
+        return r ? r.closest('label').textContent.trim() : '';
+    }
+
+    function dataPT(iso) {
+        if (!iso) return '';
+        const [a, m, d] = iso.split('-');
+        return d + '/' + m + '/' + a;
+    }
+
+    function nomesFicheiros(input) {
+        return input ? Array.from(input.files).map(f => f.name) : [];
+    }
+
+    function linha(partes, classe) {
+        const texto = partes.filter(Boolean).join(' · ');
+        return texto ? el('p', classe || 'enc-resumo-linha', texto) : null;
+    }
+
+    function montarResumo() {
+        resumo.innerHTML = '';
+        const passo1 = modal.querySelector('.enc-passo[data-passo="1"]');
+
+        // Encomenda
+        const sexo = textoEscolhido(passo1, 'paciente_sexo');
+        const idade = document.getElementById('encIdade').value;
+        const cartao = el('section', 'enc-resumo-cartao');
+        cartao.append(
+            el('span', 'enc-resumo-kicker', 'ENCOMENDA'),
+            el('h3', 'enc-resumo-cliente', clienteNaoRegistado()
+                ? inpClienteNome.value.trim() + ' (cliente não registado)'
+                : textoOpcao(selCliente))
+        );
+        [
+            linha([
+                'Médico: ' + document.getElementById('encMedico').value.trim(),
+                'Paciente: ' + document.getElementById('encPaciente').value.trim(),
+                sexo ? sexo.charAt(0) + sexo.slice(1).toLowerCase() : '',
+                idade ? idade + (idade === '1' ? ' ano' : ' anos') : '',
+            ]),
+            linha(['Morada: ' + (clienteNaoRegistado() ? inpMoradaTexto.value.trim() : selMorada.value)],
+                  'enc-resumo-linha enc-resumo-suave'),
+        ].forEach(l => l && cartao.appendChild(l));
+        resumo.appendChild(cartao);
+
+        // Trabalhos
+        listaTrabalhos.querySelectorAll('.enc-trabalho').forEach(function (trabalho, i) {
+            const naturezaInput = trabalho.querySelector('input[name$="_natureza"]:checked');
+            const natureza = naturezaInput ? naturezaInput.value : '';
+            const c = el('section', 'enc-resumo-cartao');
+
+            const topo = el('header', 'enc-resumo-topo');
+            topo.append(
+                el('h3', 'enc-resumo-trabalho', 'Trabalho ' + (i + 1)),
+                el('span', 'enc-resumo-natureza', natureza === 'digital' ? 'Digital' : 'Físico')
+            );
+            c.appendChild(topo);
+
+            const servico = textoOpcao(trabalho.querySelector('select[name$="_servico"]'));
+            c.appendChild(el('p', 'enc-resumo-servico', servico || 'Serviço não indicado'));
+
+            const dentes = trabalho.querySelector('.enc-dentes-valor').value
+                .split(',').filter(Boolean)
+                .sort((a, b) => Number(a) - Number(b)).join(', ');
+            const cor = textoOpcao(trabalho.querySelector('select[name$="_cor"]'));
+            const consulta = dataPT(trabalho.querySelector('.enc-data').value);
+            [
+                linha([
+                    'Dentes: ' + dentes,
+                    cor ? 'Cor: ' + cor : '',
+                    consulta ? 'Consulta: ' + consulta : '',
+                ]),
+                linha(['Material: ' + textoEscolhido(trabalho, '_origem').charAt(0) +
+                       textoEscolhido(trabalho, '_origem').slice(1).toLowerCase()],
+                      'enc-resumo-linha enc-resumo-suave'),
+            ].forEach(l => l && c.appendChild(l));
+
+            if (natureza === 'fisico') {
+                const material = trabalho.querySelector('input[name$="_material"]').value.trim();
+                const descricao = trabalho.querySelector('textarea[name$="_descricao"]').value.trim();
+                const ficheiros = nomesFicheiros(trabalho.querySelector('input[name$="_ficheiros"]'));
+                if (material) c.appendChild(el('p', 'enc-resumo-linha', 'Material físico: ' + material));
+                if (descricao) c.appendChild(el('p', 'enc-resumo-linha enc-resumo-texto', 'Descrição: ' + descricao));
+                if (ficheiros.length) c.appendChild(el('p', 'enc-resumo-linha enc-resumo-suave', 'Ficheiros: ' + ficheiros.join(', ')));
+            } else if (natureza === 'digital') {
+                const stl = nomesFicheiros(trabalho.querySelector('input[name$="_stl_zip"]'));
+                const fotos = nomesFicheiros(trabalho.querySelector('input[name$="_fotografias"]'));
+                if (stl.length) c.appendChild(el('p', 'enc-resumo-linha enc-resumo-suave', 'Ficheiros STL/ZIP: ' + stl.join(', ')));
+                if (fotos.length) c.appendChild(el('p', 'enc-resumo-linha enc-resumo-suave', 'Fotografias: ' + fotos.join(', ')));
+            }
+
+            resumo.appendChild(c);
+        });
+    }
+
+    function atualizarBotoes() {
+        btnSeguinte.disabled = !passoValido(passoAtual);
+    }
+
+    // ----------------------------------------------------------
+    // PASSO 2: TRABALHOS
+    // ----------------------------------------------------------
+    const listaTrabalhos = document.getElementById('encTrabalhos');
+    const modeloTrabalho = document.getElementById('tplTrabalho');
+    const btnAdicionar = document.getElementById('encAdicionarTrabalho');
+    let contadorTrabalhos = 0;
+
+    // Natureza Digital: pelo menos um ficheiro STL/ZIP ou uma fotografia.
+    // Dentes: pelo menos um.
+    function trabalhoValido(trabalho) {
+        const natureza = trabalho.querySelector('input[name$="_natureza"]:checked');
+        if (natureza && natureza.value === 'digital') {
+            const ficheiros = trabalho.querySelectorAll('[data-natureza="digital"] input[type="file"]');
+            const total = Array.from(ficheiros).reduce((soma, f) => soma + f.files.length, 0);
+            if (total === 0) return false;
+        }
+        return trabalho.querySelector('.enc-dentes-valor').value !== '';
+    }
+
+    function hojeISO() {
+        const d = new Date();
+        d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+        return d.toISOString().slice(0, 10);
+    }
+
+    // Mostra só os campos da natureza escolhida (os outros ficam desativados).
+    function mostrarNatureza(trabalho) {
+        const escolhida = trabalho.querySelector('input[name$="_natureza"]:checked');
+        trabalho.querySelectorAll('.enc-bloco-natureza').forEach(function (bloco) {
+            const ativo = !!escolhida && bloco.dataset.natureza === escolhida.value;
+            bloco.hidden = !ativo;
+            bloco.querySelectorAll('input, textarea, select').forEach(c => { c.disabled = !ativo; });
+        });
+    }
+
+    function renumerarTrabalhos() {
+        const trabalhos = listaTrabalhos.querySelectorAll('.enc-trabalho');
+        trabalhos.forEach(function (trabalho, i) {
+            trabalho.querySelector('.enc-trabalho-titulo').textContent = 'Trabalho ' + (i + 1);
+            // Só se pode remover quando há mais do que um trabalho.
+            trabalho.querySelector('.enc-trabalho-remover').hidden = trabalhos.length === 1;
+        });
+    }
+
+    function adicionarTrabalho() {
+        contadorTrabalhos += 1;
+        const html = modeloTrabalho.innerHTML.replace(/__N__/g, contadorTrabalhos);
+        const caixa = document.createElement('div');
+        caixa.innerHTML = html.trim();
+        const trabalho = caixa.firstElementChild;
+
+        trabalho.querySelector('.enc-data').min = hojeISO();
+        listaTrabalhos.appendChild(trabalho);
+        renumerarTrabalhos();
+        atualizarBotoes();
+        return trabalho;
+    }
+
+    // Anexos: cada campo de ficheiros guarda a sua lista (anexosPorCampo).
+    // Escolher mais ficheiros junta-os aos que já lá estavam, e cada um pode
+    // ser apagado no "×". O <input type="file"> é sempre atualizado com a
+    // lista (DataTransfer), por isso é essa lista que vai no formulário.
+    const anexosPorCampo = new WeakMap();
+
+    function chaveFicheiro(f) {
+        return f.name + '|' + f.size + '|' + f.lastModified;
+    }
+
+    function aplicarAnexos(input, ficheiros) {
+        anexosPorCampo.set(input, ficheiros);
+        const dt = new DataTransfer();
+        ficheiros.forEach(f => dt.items.add(f));
+        input.files = dt.files;
+        listarAnexos(input);
+    }
+
+    function juntarAnexos(input) {
+        const atuais = anexosPorCampo.get(input) || [];
+        const chaves = new Set(atuais.map(chaveFicheiro));
+        const novos = Array.from(input.files).filter(f => !chaves.has(chaveFicheiro(f)));
+        aplicarAnexos(input, atuais.concat(novos));
+    }
+
+    function listarAnexos(input) {
+        const lista = input.closest('.enc-form-group').querySelector('.enc-anexo-lista');
+        const ficheiros = anexosPorCampo.get(input) || [];
+        lista.innerHTML = '';
+
+        ficheiros.forEach(function (f, i) {
+            const li = document.createElement('li');
+
+            const nome = document.createElement('span');
+            nome.className = 'enc-anexo-nome';
+            nome.textContent = f.name;
+
+            const apagar = document.createElement('button');
+            apagar.type = 'button';
+            apagar.className = 'enc-anexo-apagar';
+            apagar.dataset.indice = i;
+            apagar.setAttribute('aria-label', 'Apagar ' + f.name);
+            apagar.title = 'Apagar';
+            apagar.innerHTML = '&times;';
+
+            li.append(nome, apagar);
+            lista.appendChild(li);
+        });
+    }
+
+    function apagarAnexo(botao) {
+        const grupo = botao.closest('.enc-form-group');
+        const input = grupo.querySelector('input[type="file"]');
+        const ficheiros = (anexosPorCampo.get(input) || []).slice();
+        ficheiros.splice(Number(botao.dataset.indice), 1);
+        aplicarAnexos(input, ficheiros);
+        atualizarBotoes();
+    }
+
+    function alternarDente(trabalho, dente) {
+        const ativo = dente.classList.toggle('ativo');
+        dente.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+        const escolhidos = Array.from(trabalho.querySelectorAll('.enc-dente.ativo'))
+            .map(d => d.getAttribute('data-dente'));
+        trabalho.querySelector('.enc-dentes-valor').value = escolhidos.join(',');
+        atualizarBotoes();
+    }
+
+    // Com o teclado: Enter ou Espaço escolhem o dente.
+    listaTrabalhos.addEventListener('keydown', function (e) {
+        const dente = e.target.closest && e.target.closest('.enc-dente');
+        if (!dente || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        alternarDente(dente.closest('.enc-trabalho'), dente);
+    });
+
+    listaTrabalhos.addEventListener('click', function (e) {
+        const trabalho = e.target.closest('.enc-trabalho');
+        if (!trabalho) return;
+
+        // Escolher / tirar um dente
+        const dente = e.target.closest('.enc-dente');
+        if (dente) {
+            alternarDente(trabalho, dente);
+            return;
+        }
+
+        const apagar = e.target.closest('.enc-anexo-apagar');
+        if (apagar) {
+            apagarAnexo(apagar);
+            return;
+        }
+
+        if (e.target.closest('.enc-trabalho-remover')) {
+            trabalho.remove();
+            renumerarTrabalhos();
+            atualizarBotoes();
+        }
+    });
+
+    listaTrabalhos.addEventListener('change', function (e) {
+        const trabalho = e.target.closest('.enc-trabalho');
+        if (!trabalho) return;
+        if (e.target.name && e.target.name.endsWith('_natureza')) mostrarNatureza(trabalho);
+        if (e.target.type === 'file') juntarAnexos(e.target);
+        atualizarBotoes();
+    });
+
+    btnAdicionar.addEventListener('click', function () {
+        const novo = adicionarTrabalho();
+        novo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    function limparTrabalhos() {
+        listaTrabalhos.innerHTML = '';
+        contadorTrabalhos = 0;
+        adicionarTrabalho();
+    }
+
+    selCliente.addEventListener('change', preencherMoradas);
+    selCliente.addEventListener('input', preencherMoradas);
+    formulario.addEventListener('input', atualizarBotoes);
+    formulario.addEventListener('change', atualizarBotoes);
+
+    // A idade só aceita números inteiros.
+    const idade = document.getElementById('encIdade');
+    idade.addEventListener('keydown', function (e) {
+        if (['e', 'E', '+', '-', '.', ','].includes(e.key)) e.preventDefault();
+    });
+
+    btnSeguinte.addEventListener('click', function () {
+        if (!passoValido(passoAtual)) {
+            mostrarErro(passoAtual === 2
+                ? 'Em cada trabalho escolhe a natureza, a origem do material e os dentes (no digital, anexa pelo menos um ficheiro).'
+                : 'Preenche todos os campos deste passo.');
+            return;
+        }
+        if (passoAtual < TOTAL_PASSOS) {
+            irPara(passoAtual + 1);
+            return;
+        }
+
+        // CONFIRMAR: envia o formulário ao site, que pede à API para gravar.
+        // Os anexos ainda não são guardados, por isso não seguem no pedido.
+        modal.querySelectorAll('input[type="file"]').forEach(f => { f.disabled = true; });
+        btnSeguinte.disabled = true;
+        btnAnterior.disabled = true;
+        btnSeguinte.textContent = 'A GRAVAR...';
+        formulario.submit();
+    });
+
+    btnAnterior.addEventListener('click', function () {
+        if (passoAtual > 1) irPara(passoAtual - 1);
+    });
+
+    // Ao fechar, o modal volta ao início e limpo.
+    modal.addEventListener('hidden.bs.modal', function () {
+        formulario.reset();
+        preencherMoradas();
+        limparTrabalhos();
+        irPara(1);
+    });
+
+    preencherMoradas();
+    limparTrabalhos();
+    irPara(1);
+})();
+</script>
+
+{% endblock %}
+
+
+
+{% block extra_js %}
+<script src="{% static 'laboratorio/js/admin/encomendas.js' %}?v=4"></script>
+{% endblock %}

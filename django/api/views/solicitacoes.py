@@ -1,3 +1,4 @@
+from django.db import DatabaseError, transaction
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -8,8 +9,15 @@ from api.basedados import (
     listar_solicitacoes_cliente,
     obter_solicitacao_cliente,
     criar_solicitacao,
-    decidir_solicitacao
+    decidir_solicitacao,
+    listar_pedidos_solicitacoes,
+    listar_trabalhos_da_encomenda,
+    obter_encomenda_detalhe,
+    obter_id_cliente_por_utilizador,
+    opcoes_solicitacao,
+    solicitacao_pendente,
 )
+from api.permissions import ApenasAdministrador
 # Listar solicitações
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -96,6 +104,23 @@ def criar(request):
             status=403
         )
 
+    # A encomenda tem de existir e, para um cliente, ser dele; os trabalhos
+    # indicados têm de pertencer a essa encomenda.
+    id_encomenda = request.data.get('id_encomenda')
+    encomenda = obter_encomenda_detalhe(id_encomenda) if isinstance(id_encomenda, int) else None
+    if encomenda is None or (
+        request.user.tipo_utilizador == 3
+        and encomenda['id_cliente'] != obter_id_cliente_por_utilizador(request.user.id)
+    ):
+        return Response({'erro': 'Encomenda não encontrada.'}, status=404)
+
+    trabalhos = request.data.get('trabalhos', [])
+    ids_da_encomenda = {t['id'] for t in listar_trabalhos_da_encomenda(id_encomenda)}
+    if not isinstance(trabalhos, list) or not all(
+        isinstance(t, int) and t in ids_da_encomenda for t in trabalhos
+    ):
+        return Response({'erro': 'Os trabalhos indicados não pertencem a esta encomenda.'}, status=400)
+
     try:
         id_solicitacao = criar_solicitacao(
             request.data.get('id_encomenda'),
@@ -140,3 +165,48 @@ def decidir(request, id):
 
     except Exception as erro:
         return Response({'erro': str(erro)}, status=400)
+
+
+# Solicitações para a página Pedidos do admin
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def painel(request):
+    """?tipo=reabertura|cancelamentos  ?situacao=pendentes|autorizados|nao_autorizados|todos"""
+    try:
+        solicitacoes = listar_pedidos_solicitacoes(
+            request.query_params.get('tipo', ''),
+            request.query_params.get('situacao', 'pendentes')
+        )
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+    return Response({'solicitacoes': solicitacoes})
+
+
+# Autorizar / não autorizar a partir da página Pedidos
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def decidir_painel(request, id):
+    aprovar = request.data.get('aprovar')
+    if not isinstance(aprovar, bool):
+        return Response({'erro': 'Indica se o pedido é autorizado (true/false).'}, status=400)
+
+    if not solicitacao_pendente(id):
+        return Response({'erro': 'Pedido não encontrado ou já decidido.'}, status=404)
+
+    try:
+        with transaction.atomic():
+            decidir_solicitacao(id, request.user.id, aprovar)
+    except DatabaseError as erro:
+        return Response({'erro': str(erro).split('\n')[0]}, status=400)
+
+    return Response({
+        'mensagem': 'Pedido autorizado.' if aprovar else 'Pedido não autorizado.'
+    })
+
+
+
+# Tipos (reabertura/cancelamento) e motivos, para o formulário do pedido
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def opcoes(request):
+    return Response(opcoes_solicitacao())
