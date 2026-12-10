@@ -66,13 +66,30 @@ def api(metodo, caminho, request=None, json=None, params=None, headers=None):
     if status >= 400:
         try:
             corpo_erro = jsonlib.loads(conteudo)
-            detalhe = corpo_erro.get('erro') or corpo_erro.get('detail')
+
+            if isinstance(corpo_erro, dict):
+                detalhe = (
+                    corpo_erro.get('erro')
+                    or corpo_erro.get('detail')
+                    or corpo_erro.get('mensagem')
+                )
+            else:
+                detalhe = None
+
         except (ValueError, AttributeError):
             detalhe = None
+
         if not isinstance(detalhe, str):
-            detalhe = 'Ocorreu um erro ao comunicar com o servidor.'
+            print('ERRO API - STATUS:', status)
+            print(
+                'ERRO API - RESPOSTA:',
+                conteudo.decode('utf-8', errors='replace')
+            )
+            detalhe = f'O servidor devolveu um erro (HTTP {status}).'
+
         raise ApiError(status, detalhe)
 
     if status == 204 or not conteudo:
         return None
+
     return jsonlib.loads(conteudo)

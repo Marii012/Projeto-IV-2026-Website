@@ -427,11 +427,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const cards = listaTrabalhos.querySelectorAll('.trabalho-card');
         if (btnAdicionarTrabalho) {
-            const limiteAtingido = cards.length >= 4;
+            const limiteAtingido = cards.length >= 10;
             btnAdicionarTrabalho.disabled = limiteAtingido;
             btnAdicionarTrabalho.classList.toggle('limite-atingido', limiteAtingido);
             btnAdicionarTrabalho.textContent = limiteAtingido
-                ? 'Limite de 4 trabalhos'
+                ? 'Limite de 10 trabalhos'
                 : '+ Adicionar trabalho';
         }
         cards.forEach(function (card, idx) {
@@ -826,7 +826,7 @@ document.addEventListener('DOMContentLoaded', function () {
         btnAdicionarTrabalho.addEventListener('click', function () {
             const baseCard = listaTrabalhos.querySelector('.trabalho-card');
             if (!baseCard) return;
-            if (listaTrabalhos.querySelectorAll('.trabalho-card').length >= 4) return;
+            if (listaTrabalhos.querySelectorAll('.trabalho-card').length >= 10) return;
 
             const novoCard = baseCard.cloneNode(true);
             novoCard.querySelectorAll('.active').forEach(function (el) {

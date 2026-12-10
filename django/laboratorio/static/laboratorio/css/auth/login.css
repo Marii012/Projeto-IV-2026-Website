@@ -245,7 +245,8 @@
 
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
+    gap: 8px;
 
     background: #C9A84C;
     border: 1px solid #C9A84C;
@@ -425,4 +426,42 @@
     -webkit-text-fill-color: #F5F0E8 !important;
     caret-color: #F5F0E8;
     transition: background-color 9999s ease-in-out 0s;
+}
+
+.password-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.password-label-row label {
+    margin-bottom: 0;
+}
+
+.password-label-row a {
+    color: #C5A243;
+    font-size: 13px;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.password-label-row a:hover {
+    color: #B39034;
+}
+
+.recuperar-voltar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 35px;
+    color: #77736B;
+    font-size: 13px;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.recuperar-voltar:hover {
+    color: #C5A243;
 }

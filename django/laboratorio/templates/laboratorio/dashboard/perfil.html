@@ -1,0 +1,328 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/perfil.css' %}">
+{% endblock %}
+
+{% block content %}
+
+<div class="conta-wrapper">
+
+    <!-- CARTÃO PRINCIPAL DO PERFIL -->
+    <div class="perfil-card">
+
+        <div class="perfil-topo">
+
+            <!-- Identidade -->
+            <div class="perfil-identidade">
+
+                <div class="perfil-avatar">
+                    {{ request.session.utilizador_nome|default:"U"|slice:":1"|upper }}
+                </div>
+
+                <div class="perfil-info-principal">
+
+                    <h1 class="perfil-nome">
+                        {{ request.session.utilizador_nome|default:"Utilizador" }}
+                    </h1>
+
+                    <span class="perfil-badge">
+                        {% if request.session.tipo_utilizador_id == 1 %}
+                            ADMINISTRADOR
+                        {% elif request.session.tipo_utilizador_id == 2 %}
+                            COLABORADOR
+                        {% elif request.session.tipo_utilizador_id == 3 %}
+                            CLIENTE
+                        {% else %}
+                            UTILIZADOR
+                        {% endif %}
+                    </span>
+
+                </div>
+            </div>
+
+            <!-- Menu de opções -->
+            <div class="menu-acoes-wrapper">
+
+                <button
+                    type="button"
+                    class="btn-tres-pontos"
+                    id="btnMenuAcoes"
+                    aria-label="Opções do perfil"
+                    aria-expanded="false"
+                >
+                    <i class="bi bi-three-dots"></i>
+                </button>
+
+                <div class="dropdown-acoes" id="dropdownAcoes">
+
+                    <button
+                        type="button"
+                        class="dropdown-item"
+                        data-abrir-modal="modalEmail"
+                    >
+                        <i class="bi bi-envelope me-2"></i>
+                        Editar e-mail
+                    </button>
+
+                    <button
+                        type="button"
+                        class="dropdown-item"
+                        data-abrir-modal="modalPassword"
+                    >
+                        <i class="bi bi-lock me-2"></i>
+                        Editar palavra-passe
+                    </button>
+
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Dados do utilizador -->
+        <div class="perfil-detalhes">
+
+            <div class="detalhe-coluna">
+                <span class="detalhe-label">NOME</span>
+
+                <p class="detalhe-valor">
+                    {{ request.session.utilizador_nome|default:"—" }}
+                </p>
+            </div>
+
+            <div class="detalhe-coluna">
+                <span class="detalhe-label">E-MAIL</span>
+
+                <p class="detalhe-valor">
+                    {{ request.session.utilizador_email|default:"—" }}
+                </p>
+            </div>
+
+        </div>
+
+    </div>
+</div>
+
+
+<!-- MODAL 1: ALTERAR E-MAIL -->
+<div class="modal-overlay" id="modalEmail" aria-hidden="true">
+
+    <div
+        class="modal-caixa"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tituloModalEmail"
+    >
+
+        <div class="modal-header">
+
+            <div>
+                <span class="modal-subtitulo">DEFINIÇÕES DA CONTA</span>
+                <h2 class="modal-titulo" id="tituloModalEmail">
+                    Alterar e-mail
+                </h2>
+            </div>
+
+            <button
+                type="button"
+                class="btn-fechar-modal"
+                data-close
+                aria-label="Fechar"
+            >
+                &times;
+            </button>
+
+        </div>
+
+        <form method="post" action="" class="modal-form">
+
+            {% csrf_token %}
+
+            <input type="hidden" name="acao" value="alterar_email">
+
+            <div class="modal-body">
+
+                <div class="campo-grupo">
+
+                    <label for="novo_email">NOVO E-MAIL</label>
+
+                    <input
+                        type="email"
+                        id="novo_email"
+                        name="novo_email"
+                        value="{{ request.session.utilizador_email }}"
+                        required
+                    >
+
+                </div>
+
+                <hr class="modal-divisor">
+
+                <div class="campo-grupo">
+
+                    <div class="label-linha">
+                        <label for="password_atual_email">
+                            PALAVRA-PASSE ATUAL
+                        </label>
+
+                        <a href="#" class="link-esqueceu">
+                            Esqueceu a palavra-passe?
+                        </a>
+                    </div>
+
+                    <input
+                        type="password"
+                        id="password_atual_email"
+                        name="password_atual"
+                        placeholder="Introduza a palavra-passe atual para confirmar"
+                        required
+                    >
+
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button
+                    type="button"
+                    class="btn-cancelar"
+                    data-close
+                >
+                    CANCELAR
+                </button>
+
+                <button type="submit" class="btn-confirmar">
+                    CONFIRMAR ALTERAÇÃO
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+</div>
+
+
+<!-- MODAL 2: ALTERAR PALAVRA-PASSE -->
+<div class="modal-overlay" id="modalPassword" aria-hidden="true">
+
+    <div
+        class="modal-caixa"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tituloModalPass"
+    >
+
+        <div class="modal-header">
+
+            <div>
+                <span class="modal-subtitulo">DEFINIÇÕES DA CONTA</span>
+                <h2 class="modal-titulo" id="tituloModalPass">
+                    Alterar palavra-passe
+                </h2>
+            </div>
+
+            <button
+                type="button"
+                class="btn-fechar-modal"
+                data-close
+                aria-label="Fechar"
+            >
+                &times;
+            </button>
+
+        </div>
+
+        <form method="post" action="" class="modal-form">
+
+            {% csrf_token %}
+
+            <input type="hidden" name="acao" value="alterar_password">
+
+            <div class="modal-body">
+
+                <div class="campo-grupo">
+
+                    <label for="password_nova">
+                        NOVA PALAVRA-PASSE
+                    </label>
+
+                    <input
+                        type="password"
+                        id="password_nova"
+                        name="password_nova"
+                        required
+                    >
+
+                </div>
+
+                <div class="campo-grupo">
+
+                    <label for="password_confirmar">
+                        CONFIRMAR NOVA PALAVRA-PASSE
+                    </label>
+
+                    <input
+                        type="password"
+                        id="password_confirmar"
+                        name="password_confirmar"
+                        required
+                    >
+
+                </div>
+
+                <hr class="modal-divisor">
+
+                <div class="campo-grupo">
+
+                    <div class="label-linha">
+                        <label for="password_atual">
+                            PALAVRA-PASSE ATUAL
+                        </label>
+
+                        <a href="#" class="link-esqueceu">
+                            Esqueceu a palavra-passe?
+                        </a>
+                    </div>
+
+                    <input
+                        type="password"
+                        id="password_atual"
+                        name="password_atual"
+                        placeholder="Introduza a palavra-passe atual para confirmar"
+                        required
+                    >
+
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button
+                    type="button"
+                    class="btn-cancelar"
+                    data-close
+                >
+                    CANCELAR
+                </button>
+
+                <button type="submit" class="btn-confirmar">
+                    CONFIRMAR ALTERAÇÃO
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+</div>
+
+{% endblock %}
+
+
+{% block extra_js %}
+<script src="{% static 'laboratorio/js/dashboard/perfil.js' %}"></script>
+{% endblock %}

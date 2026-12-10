@@ -191,6 +191,12 @@ def logout(request):
     request.session.flush()
     return redirect('entrar')
 
+def recuperar_password(request):
+    return render(
+        request,
+        'laboratorio/auth/recuperar_password.html'
+    )
+
 
 # ==============================================================
 # DASHBOARDS
@@ -496,7 +502,7 @@ def notificacoes_ler_todas(request):
 
 @requer_tipo(1, 2, 3)
 def alterar_password(request):
-    pagina = 'laboratorio/dashboard/alterar_password.html'
+    pagina = 'laboratorio/dashboard/perfil.html'
 
     if request.method == 'POST':
         try:

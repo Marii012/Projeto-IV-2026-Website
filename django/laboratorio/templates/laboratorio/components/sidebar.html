@@ -1,11 +1,10 @@
 {% load static %}
 
-<div class="admin-sidebar">
+<div class="sidebar">
 
     <!-- LOGÓTIPO -->
 
-    <div class="admin-brand">
-
+    <div class="sidebar-brand">
         <a href="
             {% if request.session.tipo_utilizador_id == 1 %}
                 {% url 'dashboard_admin' %}
@@ -20,13 +19,11 @@
                 alt="Laboratório Catarina Domingos"
             >
         </a>
-
     </div>
-
 
     <!-- MENU DE NAVEGAÇÃO -->
 
-    <nav class="admin-nav nav flex-column" aria-label="Menu principal">
+    <nav class="sidebar-nav nav flex-column" aria-label="Menu principal">
 
         {% with tipo=request.session.tipo_utilizador_id %}
 
@@ -58,11 +55,10 @@
                     <span>Utilizadores</span>
                 </a>
 
-
             {% elif tipo == 2 %}
 
                 <!-- COLABORADOR -->
-                
+
                 <a
                     class="nav-link {% if request.resolver_match.url_name == 'dashboard_colaborador' %}active{% endif %}"
                     href="{% url 'dashboard_colaborador' %}"
@@ -72,7 +68,7 @@
                     </span>
                     <span>Dashboard</span>
                 </a>
-                
+
                 <a
                     class="nav-link {% if request.resolver_match.url_name == 'encomendas_colaborador' %}active{% endif %}"
                     href="{% url 'encomendas_colaborador' %}"
@@ -82,7 +78,6 @@
                     </span>
                     <span>Encomendas</span>
                 </a>
-
 
             {% elif tipo == 3 %}
 
@@ -103,7 +98,7 @@
 
             {% endif %}
 
-            <!-- NOTIFICAÇÕES (todos os perfis) -->
+            <!-- NOTIFICAÇÕES -->
 
             <a
                 class="nav-link {% if request.resolver_match.url_name == 'notificacoes' %}active{% endif %}"
@@ -115,61 +110,63 @@
                 <span>Notificações</span>
 
                 {% if request.nao_lidas %}
-                    <span class="badge rounded-pill bg-danger ms-auto">{{ request.nao_lidas }}</span>
+                    <span class="badge rounded-pill bg-danger ms-auto">
+                        {{ request.nao_lidas }}
+                    </span>
                 {% endif %}
             </a>
 
             {% if tipo != 2 %}
 
-            <!-- ALTERAR PALAVRA-PASSE (todos os perfis) -->
+                <!-- ALTERAR PALAVRA-PASSE -->
 
-            <a
-                class="nav-link {% if request.resolver_match.url_name == 'alterar_password' %}active{% endif %}"
-                href="{% url 'alterar_password' %}"
-            >
-                <span class="nav-icon">⚙</span>
-                <span>Alterar palavra-passe</span>
-            </a>
+                <a
+                    class="nav-link {% if request.resolver_match.url_name == 'alterar_password' %}active{% endif %}"
+                    href="{% url 'alterar_password' %}"
+                >
+                    <span class="nav-icon">⚙</span>
+                    <span>Alterar palavra-passe</span>
+                </a>
 
             {% endif %}
-        
+
         {% endwith %}
 
     </nav>
 
-
     <!-- UTILIZADOR AUTENTICADO -->
 
-    <div class="admin-user">
+    <div class="sidebar-user">
 
-        <div class="admin-avatar">
-            {{ request.session.utilizador_nome|first|upper }}
-        </div>
+        <a href="{% url 'alterar_password' %}" class="sidebar-user-link">
 
-        <div class="admin-user-info">
-
-            <div class="admin-user-name text-truncate">
-                {{ request.session.utilizador_nome }}
+            <div class="sidebar-avatar">
+                {{ request.session.utilizador_nome|first|upper }}
             </div>
 
-            <div class="admin-user-role">
+            <div class="sidebar-user-info">
 
-                {% if request.session.tipo_utilizador_id == 1 %}
-                    Administrador
-                {% elif request.session.tipo_utilizador_id == 2 %}
-                    Colaborador
-                {% elif request.session.tipo_utilizador_id == 3 %}
-                    Cliente
-                {% endif %}
+                <div class="sidebar-user-name text-truncate">
+                    {{ request.session.utilizador_nome }}
+                </div>
+
+                <div class="sidebar-user-role">
+                    {% if request.session.tipo_utilizador_id == 1 %}
+                        Administrador
+                    {% elif request.session.tipo_utilizador_id == 2 %}
+                        Colaborador
+                    {% elif request.session.tipo_utilizador_id == 3 %}
+                        Cliente
+                    {% endif %}
+                </div>
 
             </div>
 
-        </div>
+        </a>
 
         <!-- TERMINAR SESSÃO -->
 
         <form method="post" action="{% url 'logout' %}">
-
             {% csrf_token %}
 
             <button
@@ -178,9 +175,8 @@
                 title="Terminar sessão"
                 aria-label="Terminar sessão"
             >
-                →
+                <i class="bi bi-box-arrow-right"></i>
             </button>
-
         </form>
 
     </div>

@@ -99,7 +99,7 @@
     font-size: 0.72rem;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: #8c7a52;
+    color: #B28D38;
     margin-bottom: 0.4rem;
 }
 
@@ -634,8 +634,8 @@
 }
 
 .dente-btn {
-    width: 45px;
-    padding: 0.8rem 0.3rem;
+    width: 43.5px;
+    padding: 0.7rem 0.1rem;
     border: 1px solid #e6decb;
     background: #ffffff;
     font-size: 0.70rem;
