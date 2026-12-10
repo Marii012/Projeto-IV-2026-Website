@@ -1,0 +1,218 @@
+/* =========================================
+   PEDIDOS (ADMINISTRADOR)
+   Contas, encomendas, reaberturas e cancelamentos por decidir
+========================================= */
+
+.ped-page {
+    width: 100%;
+    color: #1A1410;
+    font-family: 'Outfit', sans-serif;
+}
+
+/* Mensagens */
+.ped-mensagens { margin-bottom: 18px; }
+
+.ped-mensagem {
+    padding: 11px 16px;
+    margin-bottom: 8px;
+    border: 1px solid;
+    font-size: 0.88rem;
+}
+
+.ped-mensagem.success { color: #1F6B4A; background: #EAF7F0; border-color: #B9E2CB; }
+.ped-mensagem.error   { color: #8A2B1F; background: #FBEDEA; border-color: #E7C2BA; }
+
+/* Separadores */
+.ped-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+    border-bottom: 1px solid rgba(201, 168, 76, 0.3);
+}
+
+.ped-tab {
+    display: flex;
+    align-items: center;
+    height: 56px;
+    padding: 0 25px;
+    margin-bottom: -1px;
+    color: #5C5248;
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+    font-size: 0.85rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    transition: color 0.2s, border-color 0.2s;
+}
+
+.ped-tab:hover { color: #1A1410; }
+
+.ped-tab.active {
+    color: #C9A84C;
+    border-bottom-color: #C9A84C;
+}
+
+/* Pesquisa e filtro */
+.ped-filtros {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.ped-search,
+.ped-situacao {
+    height: 52px;
+    color: #1A1410;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.4);
+    border-radius: 0;
+    outline: none;
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+
+.ped-search { flex: 1; min-width: 0; padding: 0 20px; }
+.ped-search::placeholder { color: #9A9086; }
+.ped-situacao { width: 325px; padding: 0 20px; }
+
+.ped-search:focus,
+.ped-situacao:focus { border-color: #C9A84C; box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.15); }
+
+/* Lista */
+.ped-lista {
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.3);
+}
+
+.ped-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 25px 30px 25px 30px;
+    border-bottom: 1px solid #F0EBE1;
+}
+
+.ped-row:nth-child(even) { background: #F9F7F3; }
+.ped-row:last-child { border-bottom: 0; }
+
+.ped-info { flex: 1; min-width: 0; }
+
+.ped-linha-topo {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 9px;
+}
+
+.ped-ref {
+    color: #C9A84C;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.85rem;
+    letter-spacing: 0.04em;
+}
+
+.ped-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 13px;
+    border: 1px solid;
+    font-size: 0.74rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+}
+
+.ped-badge.nova           { color: #3B82F6; background: #EFF5FF; border-color: #BFD5FB; }
+.ped-badge.pendente       { color: #D97706; background: #FFFBEA; border-color: #F7E3A1; }
+.ped-badge.autorizado     { color: #15936A; background: #EAFBF3; border-color: #9FE6C8; }
+.ped-badge.nao_autorizado { color: #D64545; background: #FDF1F1; border-color: #F2B9B9; }
+
+.ped-info h2 {
+    margin: 0 0 6px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.ped-sub {
+    margin: 0 0 18px;
+    color: #8C8175;
+    font-size: 0.88rem;
+}
+
+.ped-citacao {
+    padding: 2px 0 2px 21px;
+    border-left: 1px solid rgba(201, 168, 76, 0.5);
+}
+
+.ped-citacao strong {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.88rem;
+    font-weight: 500;
+}
+
+.ped-citacao p {
+    margin: 0 0 3px;
+    color: #5C5248;
+    font-size: 0.98rem;
+    overflow-wrap: anywhere;
+}
+
+.ped-citacao p:last-child { margin-bottom: 0; }
+
+/* Botões */
+.ped-acoes {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+    flex: 0 0 auto;
+}
+
+.ped-acoes form { margin: 0; }
+
+.ped-btn-nao,
+.ped-btn-sim,
+.ped-btn-cancelar,
+.ped-btn-confirmar {
+    height: 47px;
+    padding: 0 20px;
+    border: 1px solid;
+    border-radius: 0;
+    font-family: inherit;
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+    transition: background 0.2s;
+}
+
+.ped-btn-nao { color: #EF4444; background: #FFFFFF; border-color: #F8B4B4; }
+.ped-btn-nao:hover { background: #FEF2F2; }
+
+.ped-btn-sim { color: #1A1410; background: #C9A84C; border-color: #C9A84C; font-weight: 600; }
+.ped-btn-sim:hover { background: #B28D38; border-color: #B28D38; }
+
+.ped-acoes button:disabled { opacity: 0.6; }
+
+.ped-vazio {
+    padding: 60px 20px;
+    color: #8C8175;
+    text-align: center;
+}
+
+.ped-vazio p { margin: 0; }
+
+/* Modal de confirmação */
+.ped-modal { font-family: 'Outfit', sans-serif; border-radius: 0; }
+.ped-modal .modal-title { font-family: 'Playfair Display', Georgia, serif; font-weight: 400; }
+.ped-modal .modal-footer { border-top: 0; gap: 8px; }
+.ped-modal .modal-footer > * { margin: 0; }
+.ped-btn-cancelar { height: 40px; font-size: 0.75rem; color: #5C5248; background: #FFFFFF; border-color: #DDD6CC; }
+.ped-btn-confirmar { height: 40px; font-size: 0.75rem; color: #FFFFFF; background: #D64545; border-color: #D64545; }
+
+/* Ecrãs pequenos */
+@media (max-width: 900px) {
+    .ped-filtros { flex-direction: column; }
+    .ped-situacao { width: 100%; }
+    .ped-row { flex-direction: column; }
+}

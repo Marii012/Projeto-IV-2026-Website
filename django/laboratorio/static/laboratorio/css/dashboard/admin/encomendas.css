@@ -108,6 +108,7 @@
 }
 
 .enc-row {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -252,6 +253,16 @@
     line-height: 1;
     transition: color 0.2s, background 0.2s;
 }
+
+/* Toda a linha abre o detalhe da encomenda */
+.enc-open-btn { text-decoration: none; }
+.enc-open-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+}
+
+.enc-row:hover { cursor: pointer; }
 
 .enc-row:hover .enc-open-btn {
     color: #FFFFFF;

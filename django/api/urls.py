@@ -16,6 +16,8 @@ urlpatterns = [
     path('utilizadores/', utilizadores.listar, name='api_utilizadores'),
     path('utilizadores/painel/', utilizadores.painel, name='api_utilizadores_painel'),
     path('utilizadores/admin/', utilizadores.criar_admin, name='api_criar_utilizador_admin'),
+    path('utilizadores/pendentes/', utilizadores.pendentes, name='api_contas_pendentes'),
+    path('utilizadores/<int:id>/decidir/', utilizadores.decidir, name='api_decidir_conta'),
     path('utilizadores/<int:id>/detalhe/', utilizadores.detalhe_admin, name='api_detalhe_utilizador_admin'),
     path('utilizadores/<int:id>/editar/', utilizadores.editar_admin, name='api_editar_utilizador_admin'),
     path('utilizadores/<int:id>/', utilizadores.obter, name='api_obter_utilizador'),
@@ -40,12 +42,14 @@ urlpatterns = [
 
     # Encomendas
     path('encomendas/painel/', encomendas.painel, name='api_encomendas_painel'),
+    path('encomendas/pendentes/', encomendas.pendentes, name='api_encomendas_pendentes'),
     path('encomendas/', encomendas.listar, name='api_encomendas'),
     path('encomendas/<int:id>/', encomendas.obter, name='api_obter_encomenda'),
     path('encomendas/criar/', encomendas.criar, name='api_criar_encomenda'),
     path('encomendas/<int:id>/recusar/', encomendas.recusar, name='api_recusar_encomenda'),
     path('encomendas/<int:id>/entregar/', encomendas.entregar, name='api_entregar_encomenda'),
     path('encomendas/resumo/', encomendas.resumo, name='api_encomendas_resumo'),
+    path('encomendas/<int:id>/detalhe/', encomendas.detalhe, name='api_detalhe_encomenda'),
     path('encomendas/<int:id>/trabalhos/', encomendas.trabalhos_da_encomenda, name='api_trabalhos_da_encomenda'),
 
     # Pedido de Trabalho
@@ -60,6 +64,9 @@ urlpatterns = [
 
     # Solicitações
     path('solicitacoes/', solicitacoes.listar, name='api_solicitacoes'),
+    path('solicitacoes/opcoes/', solicitacoes.opcoes, name='api_opcoes_solicitacao'),
+    path('solicitacoes/painel/', solicitacoes.painel, name='api_solicitacoes_painel'),
+    path('solicitacoes/<int:id>/decidir-painel/', solicitacoes.decidir_painel, name='api_decidir_solicitacao_painel'),
     path('solicitacoes/<int:id>/', solicitacoes.obter, name='api_obter_solicitacao'),
     path('solicitacoes/criar/', solicitacoes.criar, name='api_criar_solicitacao'),
     path('solicitacoes/<int:id>/decidir/', solicitacoes.decidir, name='api_decidir_solicitacao'),

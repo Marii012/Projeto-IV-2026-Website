@@ -5,8 +5,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.basedados import (
+    TIPO_ADMINISTRADOR,
     TIPO_CLIENTE,
-    autorizar_encomenda,
+    aprovar_encomenda,
+    listar_pedidos_encomendas,
     contar_encomendas,
     criar_encomenda,
     entregar_encomenda,
@@ -19,6 +21,7 @@ from api.basedados import (
     recusar_encomenda,
     listar_encomendas_resumo,
     listar_trabalhos_da_encomenda,
+    obter_encomenda_detalhe,
 )
 from api.permissions import AdministradorOuColaborador, ApenasAdministrador
 
@@ -61,13 +64,13 @@ def painel(request):
     """Lista de encomendas do site, com pesquisa (?pesquisa=) e filtro por
     estado (?estado=<id>)."""
     pesquisa = request.query_params.get('pesquisa', '').strip()[:100]
-    estado = request.query_params.get('estado', '').strip()
-    id_estado = int(estado) if estado.isdigit() else None
+    # ?estado=producao|entrega (fase da encomenda)
+    fase = request.query_params.get('estado', '').strip() or None
 
     return Response({
         'total': contar_encomendas(),
         'estados': listar_estados_das_encomendas(),
-        'encomendas': listar_encomendas_painel(pesquisa, id_estado),
+        'encomendas': listar_encomendas_painel(pesquisa, fase),
     })
 
 
@@ -160,9 +163,18 @@ def criar(request):
                     trabalho.get('id_material')
                 )
 
+            # Criada pelo administrador: não passa pela avaliação, segue logo
+            # para produção. Colaboradores e clientes esperam a aprovação
+            # (página Pedidos) e só depois aparecem na lista de encomendas.
+            data_limite = None
+            if request.user.tipo_utilizador == TIPO_ADMINISTRADOR:
+                data_limite = aprovar_encomenda(id_encomenda, request.user.id)
+
         return Response({
             'mensagem': 'Encomenda criada com sucesso.',
-            'id': id_encomenda
+            'id': id_encomenda,
+            'aprovada': data_limite is not None,
+            'data_limite': data_limite,
         }, status=201)
 
     except KeyError as erro:
@@ -255,29 +267,41 @@ def entregar(request, id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated, ApenasAdministrador])
 def autorizar(request, id):
-    # O prazo em dias úteis é obrigatório (sp_aceitar_encomenda).
+    """Aprova uma encomenda criada por um colaborador ou cliente. O prazo
+    (dias úteis) é opcional: por omissão são 5, contados da data de criação."""
+    prazo = request.data.get('prazo_dias_uteis')
     try:
-        prazo = int(request.data.get('prazo_dias_uteis'))
-
-        if prazo < 1:
+        prazo = 5 if prazo in (None, '') else int(prazo)
+        if not 1 <= prazo <= 365:
             raise ValueError
-
     except (TypeError, ValueError):
         return Response({
-            'erro': 'Indica o prazo em dias úteis (número inteiro maior que 0).'
+            'erro': 'Indica o prazo em dias úteis (número inteiro entre 1 e 365).'
         }, status=400)
 
+    if obter_encomenda(id) is None:
+        return Response({'erro': 'Encomenda não encontrada.'}, status=404)
+
     try:
-        autorizar_encomenda(id, request.user.id, prazo)
-
-        return Response({
-            'mensagem': 'Encomenda autorizada com sucesso.'
-        })
-
-    except Exception as erro:
+        with transaction.atomic():
+            data_limite = aprovar_encomenda(id, request.user.id, prazo)
+    except DatabaseError as erro:
         # A 1.ª linha é a mensagem do RAISE EXCEPTION do procedimento.
         return Response({'erro': str(erro).split('\n')[0]}, status=400)
 
+    return Response({
+        'mensagem': 'Encomenda aprovada com sucesso.',
+        'data_limite': data_limite,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def pendentes(request):
+    """Encomendas de colaboradores e clientes (página Pedidos).
+    ?situacao=pendentes (omissão) | autorizados | nao_autorizados | todos"""
+    situacao = request.query_params.get('situacao', 'pendentes')
+    return Response({'encomendas': listar_pedidos_encomendas(situacao)})
 
 
 @api_view(['GET'])
@@ -295,3 +319,20 @@ def trabalhos_da_encomenda(request, id):
         raise Http404('Encomenda não encontrada.')
 
     return Response(listar_trabalhos_da_encomenda(id))
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def detalhe(request, id):
+    """Encomenda com os trabalhos, para a página de detalhe (admin,
+    colaboradores e o cliente dono da encomenda)."""
+    encomenda = obter_encomenda_detalhe(id)
+    if encomenda is None:
+        return Response({'erro': 'Encomenda não encontrada.'}, status=404)
+
+    # Um cliente só vê as suas encomendas.
+    if request.user.tipo_utilizador == TIPO_CLIENTE:
+        if encomenda['id_cliente'] != obter_id_cliente_por_utilizador(request.user.id):
+            return Response({'erro': 'Encomenda não encontrada.'}, status=404)
+
+    encomenda['trabalhos'] = listar_trabalhos_da_encomenda(id)
+    return Response(encomenda)

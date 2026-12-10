@@ -51,6 +51,14 @@
                 </a>
 
                 <a
+                    class="nav-link {% if request.resolver_match.url_name == 'pedidos_admin' %}active{% endif %}"
+                    href="{% url 'pedidos_admin' %}"
+                >
+                    <span class="nav-icon">◇</span>
+                    <span>Pedidos</span>
+                </a>
+
+                <a
                     class="nav-link {% if request.resolver_match.url_name == 'utilizadores_admin' %}active{% endif %}"
                     href="{% url 'utilizadores_admin' %}"
                 >

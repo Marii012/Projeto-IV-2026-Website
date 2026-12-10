@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta
 import re
 from functools import wraps
 from urllib.parse import urlencode
@@ -8,6 +9,7 @@ from django.contrib.messages import get_messages
 from django.core.paginator import Paginator
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from django.views.decorators.http import require_POST
 
@@ -402,9 +404,18 @@ def encomendas_admin(request):
                 'POST', '/encomendas/criar/', request,
                 json=_encomenda_do_post(request.POST)
             )
-            id_encomenda = str((resposta or {}).get('id') or '')
+            resposta = resposta or {}
+            id_encomenda = str(resposta.get('id') or '')
             referencia = f' ENC-{id_encomenda.zfill(3)}' if id_encomenda.isdigit() else ''
-            messages.success(request, f'Encomenda{referencia} criada com sucesso.')
+            prazo = _data_curta(resposta.get('data_limite'))
+            if resposta.get('aprovada'):
+                messages.success(
+                    request,
+                    f'Encomenda{referencia} criada e enviada para produção'
+                    + (f' (prazo: {prazo}).' if prazo else '.')
+                )
+            else:
+                messages.success(request, f'Encomenda{referencia} criada. Aguarda aprovação.')
         except ApiError as erro:
             if erro.status == 401:
                 return _sessao_invalida(request)
@@ -417,7 +428,7 @@ def encomendas_admin(request):
     params = {}
     if pesquisa:
         params['pesquisa'] = pesquisa
-    if estado_atual.isdigit():
+    if estado_atual in ('producao', 'entrega'):
         params['estado'] = estado_atual
     else:
         estado_atual = ''
@@ -450,7 +461,8 @@ def encomendas_admin(request):
     encomendas = dados['encomendas']
     for encomenda in encomendas:
         encomenda['prazo'] = _data_curta(encomenda['data_limite'])
-        encomenda['classe_estado'] = _classe_estado(encomenda['estado'])
+        # Fase (Avaliação, Em produção ou Entrega), igual à da página de detalhe.
+        encomenda['classe_estado'] = encomenda.get('fase') or _classe_estado(encomenda['estado'])
 
     return render(
         request,
@@ -572,6 +584,429 @@ def configuracoes_admin(request):
         {
             'servicos': servicos,
             'servico_atual': servico_atual,
+        }
+    )
+
+
+# ==============================================================
+# PEDIDOS (ADMIN): contas, encomendas, reaberturas e cancelamentos
+# à espera de uma decisão do administrador
+# ==============================================================
+
+SEPARADORES_PEDIDOS = [
+    ('clientes', 'CLIENTES'),
+    ('encomendas', 'ENCOMENDAS'),
+    ('reabertura', 'REABERTURA'),
+    ('cancelamentos', 'CANCELAMENTOS'),
+]
+
+SITUACOES_PEDIDOS = [
+    ('pendentes', 'Pendentes'),
+    ('autorizados', 'Autorizados'),
+    ('nao_autorizados', 'Não autorizados'),
+    ('todos', 'Todos'),
+]
+
+ETIQUETA_SITUACAO = {
+    'pendente': 'PENDENTE',
+    'autorizado': 'AUTORIZADO',
+    'nao_autorizado': 'NÃO AUTORIZADO',
+}
+
+
+def _quando(valor):
+    """'Hoje, 09:00', 'Ontem, 18:30' ou '28 Set 2024, 10:15'."""
+    data = _converter_data(valor)
+    if not data:
+        return ''
+    if not isinstance(data, datetime):
+        return _data_curta(data)
+    if timezone.is_aware(data):
+        data = timezone.localtime(data)
+    hoje = timezone.localdate()
+    hora = data.strftime('%H:%M')
+    if data.date() == hoje:
+        return f'Hoje, {hora}'
+    if data.date() == hoje - timedelta(days=1):
+        return f'Ontem, {hora}'
+    return f'{_data_curta(data.date())}, {hora}'
+
+
+def _e_novo(valor):
+    """Criado há menos de 24 horas."""
+    data = _converter_data(valor)
+    if not isinstance(data, datetime):
+        return bool(data) and data == timezone.localdate()
+    if timezone.is_naive(data):
+        data = timezone.make_aware(data)
+    return timezone.now() - data < timedelta(hours=24)
+
+
+def _cartao_conta(conta):
+    cliente = conta['tipo'] == 'cliente'
+    detalhes = [conta.get('email') or '']
+    extra = ' · '.join(
+        texto for texto in (
+            f"NIF {conta['nif']}" if conta.get('nif') else '',
+            f"Tel. {conta['telefone']}" if conta.get('telefone') else '',
+        ) if texto
+    )
+    if extra:
+        detalhes.append(extra)
+    return {
+        'tipo': 'conta',
+        'id': conta['id'],
+        'referencia': f"{'CLI' if cliente else 'COL'}-{conta['id']:04d}",
+        'situacao': conta['situacao'],
+        'nova': _e_novo(conta.get('data_registo')),
+        'titulo': f"{'Novo cliente registado' if cliente else 'Novo colaborador'} · {conta['nome']}",
+        'subtitulo': ' · '.join(t for t in (conta['nome'], _quando(conta.get('data_registo'))) if t),
+        'quem': 'Registo feito pelo próprio cliente' if cliente else 'Conta de colaborador por aprovar',
+        'detalhes': detalhes,
+    }
+
+
+def _cartao_encomenda(encomenda):
+    sexo = {'M': 'Masculino', 'F': 'Feminino', 'O': 'Outro'}.get(encomenda.get('paciente_sexo') or '', '')
+    idade = encomenda.get('paciente_idade')
+    paciente = encomenda.get('paciente') or '—'
+    info_paciente = ', '.join(t for t in (sexo, f'{idade} anos' if idade is not None else '') if t)
+    if info_paciente:
+        paciente += f' ({info_paciente})'
+
+    pecas = encomenda.get('pecas') or 0
+    trabalhos = f"{pecas} {'peça' if pecas == 1 else 'peças'}"
+    if encomenda.get('tipos'):
+        trabalhos += f" · {encomenda['tipos']}"
+    if encomenda['situacao'] == 'pendente' and encomenda.get('data_limite_prevista'):
+        trabalhos += f" · Prazo se autorizada: {_data_curta(encomenda['data_limite_prevista'])}"
+
+    criador = encomenda.get('criado_por') or '—'
+    if encomenda.get('tipo_criador'):
+        criador += f" ({encomenda['tipo_criador'].lower()})"
+
+    return {
+        'tipo': 'encomenda',
+        'id': encomenda['id'],
+        'referencia': encomenda['referencia'],
+        'situacao': encomenda['situacao'],
+        'nova': encomenda['situacao'] == 'pendente' and _e_novo(encomenda.get('data_criacao')),
+        'titulo': f"Nova encomenda · {encomenda.get('cliente') or '—'}",
+        'subtitulo': ' · '.join(t for t in (encomenda.get('criado_por'), _quando(encomenda.get('data_criacao'))) if t),
+        'quem': f'Encomenda criada por {criador}',
+        'detalhes': [
+            f"Médico: {encomenda.get('medico') or '—'} · Paciente: {paciente}",
+            trabalhos,
+        ] + ([f"Morada: {encomenda['morada']}"] if encomenda.get('morada') else []),
+    }
+
+
+def _cartao_solicitacao(solicitacao, separador):
+    reabertura = separador == 'reabertura'
+    trabalhos = solicitacao.get('trabalhos') or 0
+    resumo = ' · '.join(t for t in (
+        solicitacao.get('cliente'),
+        f"{trabalhos} {'trabalho' if trabalhos == 1 else 'trabalhos'}" if trabalhos else '',
+    ) if t)
+    return {
+        'tipo': 'solicitacao',
+        'id': solicitacao['id'],
+        'referencia': f"{'REA' if reabertura else 'CAN'}-{solicitacao['id']:04d}",
+        'situacao': solicitacao['situacao'],
+        'nova': solicitacao['situacao'] == 'pendente' and _e_novo(solicitacao.get('data_pedido')),
+        'titulo': f"{'Pedido de reabertura' if reabertura else 'Pedido de cancelamento'} · {solicitacao.get('encomenda') or '—'}",
+        'subtitulo': ' · '.join(t for t in (solicitacao.get('solicitante'), _quando(solicitacao.get('data_pedido'))) if t),
+        'quem': f"Motivo: {solicitacao.get('motivo') or 'não indicado'}",
+        'detalhes': [t for t in (solicitacao.get('descricao'), resumo) if t],
+    }
+
+
+def _decidir_pedido(request, tipo, id_pedido, autorizar):
+    """Chama a API para autorizar/não autorizar. Devolve a mensagem de sucesso."""
+    if tipo == 'conta':
+        api('POST', f'/utilizadores/{id_pedido}/decidir/', request, json={'aprovar': autorizar})
+        return 'Conta aprovada.' if autorizar else 'Conta não autorizada.'
+
+    if tipo == 'encomenda':
+        referencia = f'ENC-{str(id_pedido).zfill(3)}'
+        if autorizar:
+            resposta = api('POST', f'/encomendas/{id_pedido}/autorizar/', request, json={}) or {}
+            prazo = _data_curta(resposta.get('data_limite'))
+            return (f'{referencia} autorizada e enviada para produção'
+                    + (f' (prazo: {prazo}).' if prazo else '.'))
+        api('POST', f'/encomendas/{id_pedido}/recusar/', request, json={})
+        return f'{referencia} não autorizada.'
+
+    if tipo == 'solicitacao':
+        api('POST', f'/solicitacoes/{id_pedido}/decidir-painel/', request, json={'aprovar': autorizar})
+        return 'Pedido autorizado.' if autorizar else 'Pedido não autorizado.'
+
+    raise ApiError(400, 'Pedido inválido.')
+
+
+@requer_tipo(1)
+def pedidos_admin(request):
+    fonte = request.POST if request.method == 'POST' else request.GET
+
+    separadores = [chave for chave, _ in SEPARADORES_PEDIDOS]
+    separador = fonte.get('separador', 'clientes')
+    if separador not in separadores:
+        separador = 'clientes'
+    situacao = fonte.get('situacao', 'pendentes')
+    if situacao not in dict(SITUACOES_PEDIDOS):
+        situacao = 'pendentes'
+    pesquisa = fonte.get('pesquisa', '').strip()
+
+    def voltar():
+        parametros = {'separador': separador, 'situacao': situacao}
+        if pesquisa:
+            parametros['pesquisa'] = pesquisa
+        return redirect(reverse('pedidos_admin') + '?' + urlencode(parametros))
+
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        id_pedido = request.POST.get('id', '').strip()
+        if acao not in ('autorizar', 'nao_autorizar') or not id_pedido.isdigit():
+            messages.error(request, 'Pedido inválido.')
+            return voltar()
+        try:
+            messages.success(request, _decidir_pedido(
+                request, request.POST.get('tipo'), int(id_pedido), acao == 'autorizar'
+            ))
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+        return voltar()
+
+    cartoes = []
+    aviso = ''
+    try:
+        if separador == 'clientes':
+            if situacao in ('pendentes', 'todos'):
+                contas = api('GET', '/utilizadores/pendentes/', request)['contas']
+                cartoes = [_cartao_conta(conta) for conta in contas]
+            else:
+                aviso = 'As contas já decididas podem ser consultadas na página Utilizadores.'
+        elif separador == 'encomendas':
+            encomendas = api('GET', '/encomendas/pendentes/', request,
+                             params={'situacao': situacao})['encomendas']
+            cartoes = [_cartao_encomenda(encomenda) for encomenda in encomendas]
+        else:
+            solicitacoes = api('GET', '/solicitacoes/painel/', request,
+                               params={'tipo': separador, 'situacao': situacao})['solicitacoes']
+            cartoes = [_cartao_solicitacao(s, separador) for s in solicitacoes]
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+
+    if pesquisa:
+        termo = pesquisa.casefold()
+        cartoes = [
+            cartao for cartao in cartoes
+            if termo in ' '.join(
+                [cartao['referencia'], cartao['titulo'], cartao['subtitulo'], cartao['quem']]
+                + cartao['detalhes']
+            ).casefold()
+        ]
+
+    for cartao in cartoes:
+        cartao['etiqueta'] = ETIQUETA_SITUACAO.get(cartao['situacao'], '')
+
+    return render(
+        request,
+        'laboratorio/dashboard/admin/pedidos.html',
+        {
+            'pedidos': cartoes,
+            'separadores': SEPARADORES_PEDIDOS,
+            'separador': separador,
+            'situacoes': SITUACOES_PEDIDOS,
+            'situacao': situacao,
+            'pesquisa': pesquisa,
+            'aviso': aviso,
+        }
+    )
+
+
+# ==============================================================
+# DETALHE DE UMA ENCOMENDA (página igual para todas as encomendas)
+# ==============================================================
+
+PASSOS_TRABALHO = ['Por iniciar', 'Em processamento', 'Em prova', 'Concluído']
+
+SEXO_PACIENTE = {'M': 'Masculino', 'F': 'Feminino', 'O': 'Outro'}
+
+LISTA_POR_TIPO = {
+    1: 'encomendas_admin',
+    2: 'encomendas_colaborador',
+    3: 'dashboard_cliente',
+}
+
+
+def _passo_trabalho(estado):
+    """Em que passo (1 a 4) está o trabalho, pela descrição do estado."""
+    texto = (estado or '').lower()
+    if 'conclu' in texto or 'entreg' in texto:
+        return 5          # todos os passos feitos
+    if 'prova' in texto:
+        return 3
+    if any(parte in texto for parte in ('process', 'produ', 'curso', 'execu', 'espera', 'standby')):
+        return 2
+    return 1
+
+
+def _passos(nomes, atual):
+    """[{'numero', 'nome', 'situacao': feito|atual|futuro}] para a barra de passos."""
+    return [
+        {
+            'numero': numero,
+            'nome': nome,
+            'situacao': 'feito' if numero < atual else ('atual' if numero == atual else 'futuro'),
+        }
+        for numero, nome in enumerate(nomes, start=1)
+    ]
+
+
+def _passos_encomenda(encomenda, trabalhos):
+    estado = (encomenda.get('estado') or '').lower()
+    aceite = bool(encomenda.get('data_aceitacao'))
+    entregue = 'entreg' in estado
+    producao_feita = entregue or 'conclu' in estado or (
+        bool(trabalhos) and all(t['passo'] == 5 for t in trabalhos)
+    )
+    data_fim = _data_curta(encomenda.get('data_finalizacao')) or ''
+
+    if 'recus' in estado or 'cancel' in estado:
+        avaliacao = {'situacao': 'recusado', 'nota': encomenda.get('estado') or 'Recusada'}
+    elif aceite:
+        avaliacao = {'situacao': 'feito', 'nota': _data_curta(encomenda['data_aceitacao'])}
+    else:
+        avaliacao = {'situacao': 'atual', 'nota': 'Aguarda aprovação'}
+
+    if not aceite:
+        producao = {'situacao': 'futuro', 'nota': ''}
+    elif producao_feita:
+        producao = {'situacao': 'feito', 'nota': data_fim if entregue else 'Concluída'}
+    else:
+        producao = {'situacao': 'atual', 'nota': 'Em curso'}
+
+    if entregue:
+        entrega = {'situacao': 'feito', 'nota': data_fim}
+    elif aceite and producao_feita:
+        entrega = {'situacao': 'atual', 'nota': 'Pronta para entrega'}
+    else:
+        entrega = {'situacao': 'futuro', 'nota': ''}
+
+    passos = [
+        {'nome': 'Avaliação', **avaliacao},
+        {'nome': 'Em produção', **producao},
+        {'nome': 'Entrega', **entrega},
+    ]
+    pode_entregar = aceite and producao_feita and not entregue
+    return passos, pode_entregar
+
+
+@requer_tipo(1, 2, 3)
+def encomenda_detalhe(request, id):
+    tipo = request.session.get('tipo_utilizador_id')
+
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        try:
+            if tipo == 1 and acao == 'entregar':
+                api('POST', f'/encomendas/{id}/entregar/', request, json={})
+                messages.success(request, 'Encomenda marcada como entregue.')
+
+            # Pedido de reabertura ou de cancelamento (menu dos 3 pontos).
+            elif tipo in (1, 3) and acao == 'solicitar':
+                tipo_pedido = request.POST.get('tipo_pedido')
+                opcoes = api('GET', '/solicitacoes/opcoes/', request)
+                if tipo_pedido not in ('reabertura', 'cancelamento') or tipo_pedido not in opcoes:
+                    raise ApiError(400, 'Este tipo de pedido não está configurado.')
+                id_motivo = request.POST.get('id_motivo', '')
+                trabalhos = [int(t) for t in request.POST.getlist('trabalhos') if t.isdigit()]
+                if not trabalhos:
+                    raise ApiError(400, 'Escolhe pelo menos um trabalho.')
+                api('POST', '/solicitacoes/criar/', request, json={
+                    'id_encomenda': id,
+                    'id_tipo_solicitacao': opcoes[tipo_pedido]['id_tipo'],
+                    'id_motivo': int(id_motivo) if id_motivo.isdigit() else None,
+                    'descricao': request.POST.get('descricao', '').strip(),
+                    'trabalhos': trabalhos,
+                })
+                nome = 'reabertura' if tipo_pedido == 'reabertura' else 'cancelamento'
+                messages.success(
+                    request,
+                    f'Pedido de {nome} enviado. Aguarda a decisão do administrador.'
+                )
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+        return redirect('encomenda_detalhe', id=id)
+
+    try:
+        encomenda = api('GET', f'/encomendas/{id}/detalhe/', request)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        return redirect(LISTA_POR_TIPO.get(tipo, 'entrar'))
+
+    trabalhos = encomenda.pop('trabalhos', [])
+    for numero, trabalho in enumerate(trabalhos, start=1):
+        trabalho['referencia'] = f"#TRB-{str(encomenda['id']).zfill(3)}-{numero:02d}"
+        trabalho['passo'] = _passo_trabalho(trabalho.get('estado'))
+        trabalho['passos'] = _passos(PASSOS_TRABALHO, trabalho['passo'])
+        trabalho['classe_estado'] = _classe_estado(trabalho.get('estado'))
+        dentes = ', '.join(d.strip() for d in (trabalho.get('dentes') or '').split(',') if d.strip())
+        trabalho['resumo'] = ' · '.join(
+            parte for parte in (
+                trabalho.get('material') or ('Digital' if trabalho.get('e_digital') else ''),
+                dentes,
+                f"Cor {trabalho['cor']}" if trabalho.get('cor') else '',
+            ) if parte
+        )
+
+    passos, pode_entregar = _passos_encomenda(encomenda, trabalhos)
+
+    # Tipos e motivos dos pedidos de reabertura/cancelamento (admin e cliente).
+    opcoes_pedido = {}
+    if tipo in (1, 3):
+        try:
+            opcoes_pedido = api('GET', '/solicitacoes/opcoes/', request)
+        except ApiError:
+            opcoes_pedido = {}
+
+    idade = encomenda.get('paciente_idade')
+    encomenda['paciente_info'] = ' · '.join(
+        parte for parte in (
+            f'{idade} anos' if idade is not None else '',
+            SEXO_PACIENTE.get(encomenda.get('paciente_sexo') or '', ''),
+        ) if parte
+    )
+    encomenda['prazo'] = _data_curta(encomenda.get('data_limite'))
+
+    # Etiqueta do topo: a fase atual (a mesma que aparece na lista).
+    classes_fase = {'Avaliação': 'avaliacao', 'Em produção': 'producao', 'Entrega': 'entrega'}
+    if passos[0]['situacao'] == 'recusado':
+        encomenda['fase'], encomenda['classe_fase'] = passos[0]['nota'], 'recusada'
+    else:
+        atual = next((p['nome'] for p in passos if p['situacao'] == 'atual'), 'Entrega')
+        encomenda['fase'], encomenda['classe_fase'] = atual, classes_fase[atual]
+
+    return render(
+        request,
+        'laboratorio/dashboard/encomenda_detalhe.html',
+        {
+            'encomenda': encomenda,
+            'trabalhos': trabalhos,
+            'passos': passos,
+            'pode_entregar': tipo == 1 and pode_entregar,
+            'e_admin': tipo == 1,
+            'opcoes_pedido': opcoes_pedido,
+            'url_voltar': reverse(LISTA_POR_TIPO.get(tipo, 'entrar')),
         }
     )
 

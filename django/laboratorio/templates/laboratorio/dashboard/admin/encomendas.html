@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}?v=9">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}?v=10">
 {% endblock %}
 
 {% block content %}
@@ -109,11 +109,11 @@
 
                     </div>
 
-                    <span class="enc-open-btn"
-                          role="img"
-                          aria-label="Ver {{ encomenda.referencia }}">
+                    <a class="enc-open-btn"
+                       href="{% url 'encomenda_detalhe' encomenda.id %}"
+                       aria-label="Ver {{ encomenda.referencia }}">
                         &rsaquo;
-                    </span>
+                    </a>
 
                 </div>
 
