@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.http import Http404
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -7,17 +7,19 @@ from rest_framework.response import Response
 from api.basedados import (
     TIPO_CLIENTE,
     autorizar_encomenda,
+    contar_encomendas,
     criar_encomenda,
     entregar_encomenda,
     inserir_pedido_trabalho,
     listar_encomendas,
+    listar_encomendas_painel,
+    listar_estados_das_encomendas,
     obter_encomenda,
     obter_id_cliente_por_utilizador,
     recusar_encomenda,
     listar_encomendas_resumo,
     listar_trabalhos_da_encomenda,
 )
-    
 from api.permissions import AdministradorOuColaborador, ApenasAdministrador
 
 
@@ -51,6 +53,22 @@ def listar(request):
         })
 
     return Response(resultado)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def painel(request):
+    """Lista de encomendas do site, com pesquisa (?pesquisa=) e filtro por
+    estado (?estado=<id>)."""
+    pesquisa = request.query_params.get('pesquisa', '').strip()[:100]
+    estado = request.query_params.get('estado', '').strip()
+    id_estado = int(estado) if estado.isdigit() else None
+
+    return Response({
+        'total': contar_encomendas(),
+        'estados': listar_estados_das_encomendas(),
+        'encomendas': listar_encomendas_painel(pesquisa, id_estado),
+    })
 
 
 @api_view(['GET'])
@@ -106,6 +124,11 @@ def criar(request):
         else:
             id_cliente = dados['id_cliente']
 
+        validar_dados_encomenda(
+            dados, trabalhos,
+            validar_cliente=request.user.tipo_utilizador != TIPO_CLIENTE
+        )
+
         with transaction.atomic():
 
             id_encomenda = criar_encomenda(
@@ -113,10 +136,10 @@ def criar(request):
                 id_cliente,
                 dados.get('cliente_nome_avulso'),
                 dados.get('morada_avulsa'),
-                dados['medico_nome'],
-                dados['paciente_identificador'],
+                dados['medico_nome'].strip(),
+                dados['paciente_identificador'].strip(),
                 dados['paciente_sexo'],
-                dados['paciente_idade'],
+                int(dados['paciente_idade']),
                 dados.get('observacoes')
             )
 
@@ -129,9 +152,10 @@ def criar(request):
                     trabalho.get('material_obs'),
                     trabalho.get('cor'),
                     trabalho.get('dentes'),
-                    trabalho.get('data_proxima_consulta'),
+                    trabalho.get('data_proxima_consulta') or None,
                     id_encomenda,
-                    trabalho['id_tipo_trabalho'],
+                    # Opcional enquanto não existir a página dos serviços.
+                    trabalho.get('id_tipo_trabalho'),
                     4,
                     trabalho.get('id_material')
                 )
@@ -150,6 +174,53 @@ def criar(request):
         return Response({
             'erro': str(erro)
         }, status=400)
+
+    except DatabaseError as erro:
+        # Nada fica gravado (transação). A 1.ª linha é a mensagem da BD
+        # (por exemplo, o RAISE EXCEPTION do sp_criar_encomenda).
+        return Response({
+            'erro': 'Não foi possível criar a encomenda: ' + str(erro).split('\n')[0]
+        }, status=400)
+
+
+SEXOS_PACIENTE = ('M', 'F', 'O')
+
+
+def validar_dados_encomenda(dados, trabalhos, validar_cliente=True):
+    """Confirma os dados da encomenda antes de os gravar.
+    Levanta ValueError com a mensagem a mostrar."""
+    if (validar_cliente and not dados.get('id_cliente')
+            and not (dados.get('cliente_nome_avulso') or '').strip()):
+        raise ValueError('Escolhe um cliente ou indica o nome do cliente não registado.')
+
+    if not (dados.get('morada_avulsa') or '').strip():
+        raise ValueError('Indica a morada da encomenda.')
+
+    if not (dados.get('medico_nome') or '').strip():
+        raise ValueError('Indica o nome do médico.')
+
+    if not (dados.get('paciente_identificador') or '').strip():
+        raise ValueError('Indica o nome do paciente.')
+
+    if len(dados['paciente_identificador'].strip()) > 60:
+        raise ValueError('O nome do paciente não pode ultrapassar 60 caracteres.')
+
+    if dados.get('paciente_sexo') not in SEXOS_PACIENTE:
+        raise ValueError('Escolhe o sexo do paciente.')
+
+    try:
+        idade = int(dados.get('paciente_idade'))
+    except (TypeError, ValueError):
+        raise ValueError('A idade do paciente tem de ser um número.')
+    if not 0 <= idade <= 130:
+        raise ValueError('A idade do paciente não é válida.')
+
+    for i, trabalho in enumerate(trabalhos, start=1):
+        if not isinstance(trabalho, dict):
+            raise ValueError(f'O trabalho {i} não é válido.')
+        if not (trabalho.get('dentes') or '').strip():
+            raise ValueError(f'Escolhe os dentes do trabalho {i}.')
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated, ApenasAdministrador])

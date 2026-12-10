@@ -1,0 +1,1126 @@
+/* =========================================
+   PÁGINA DE ENCOMENDAS (ADMINISTRADOR)
+========================================= */
+
+.enc-page {
+    width: 100%;
+    color: #1A1410;
+    font-family: 'Outfit', sans-serif;
+}
+
+/* Barra superior e separador */
+.enc-topbar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    min-height: 48px;
+    margin-bottom: 29px;
+    border-bottom: 1px solid rgba(201, 168, 76, 0.3);
+}
+
+.enc-tabs {
+    display: flex;
+    align-items: stretch;
+    height: 48px;
+}
+
+.enc-tab {
+    display: flex;
+    align-items: center;
+    padding: 0 29px;
+    color: #C9A84C;
+    border-bottom: 2px solid #C9A84C;
+    font-size: 0.85rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+}
+
+.enc-create-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 108px;
+    height: 39px;
+    padding: 0 22px;
+    color: #1A1410;
+    background: #C9A84C;
+    border: 1px solid #C9A84C;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.enc-create-btn:hover {
+    background: #B28D38;
+    border-color: #B28D38;
+}
+
+/* Pesquisa e filtro */
+.enc-filtros {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 22px;
+}
+
+.enc-search,
+.enc-estado {
+    height: 51px;
+    color: #1A1410;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.4);
+    border-radius: 0;
+    outline: none;
+    font-family: inherit;
+    font-size: 0.95rem;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.enc-search {
+    flex: 1;
+    min-width: 0;
+    padding: 0 20px;
+}
+
+.enc-search::placeholder {
+    color: #A89586;
+}
+
+.enc-estado {
+    width: 300px;
+    max-width: 40%;
+    padding: 0 20px;
+    cursor: pointer;
+}
+
+.enc-search:focus,
+.enc-estado:focus {
+    border-color: #C9A84C;
+    box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.1);
+}
+
+/* Lista */
+.enc-list {
+    width: 100%;
+    border: 1px solid rgba(201, 168, 76, 0.3);
+}
+
+.enc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    min-height: 89px;
+    padding: 16px 25px;
+    background: #FFFFFF;
+    border-bottom: 1px solid rgba(201, 168, 76, 0.16);
+    transition: background 0.2s;
+}
+
+.enc-row:nth-child(even) {
+    background: #FBF9F6;
+}
+
+.enc-row:last-child {
+    border-bottom: none;
+}
+
+.enc-row:hover {
+    background: #F7F4EE;
+}
+
+/* Informação da encomenda */
+.enc-info {
+    min-width: 0;
+}
+
+.enc-name-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px 14px;
+}
+
+.enc-ref {
+    color: #C9A84C;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.82rem;
+    letter-spacing: 0.03em;
+}
+
+.enc-name-line h2 {
+    margin: 0;
+    color: #1A1410;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.enc-info p {
+    margin: 6px 0 0;
+    color: #8C8175;
+    font-size: 0.82rem;
+}
+
+/* Etiquetas de estado */
+.enc-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 11px;
+    font-size: 0.7rem;
+    font-weight: 400;
+    white-space: nowrap;
+}
+
+.enc-status.producao {
+    color: #B8913A;
+    background: #FBF3E1;
+    border: 1px solid #EBD9A9;
+}
+
+.enc-status.entrega,
+.enc-status.concluida {
+    color: #00A878;
+    background: #E9F8F2;
+    border: 1px solid #B8EBDD;
+}
+
+.enc-status.avaliacao {
+    color: #9B4DE0;
+    background: #F6EDFD;
+    border: 1px solid #E3C9F8;
+}
+
+.enc-status.recusada {
+    color: #C0504D;
+    background: #FDEDEC;
+    border: 1px solid #F5C6C3;
+}
+
+.enc-status.espera,
+.enc-status.neutro {
+    color: #8C8175;
+    background: #F5F2EF;
+    border: 1px solid #E4DDD6;
+}
+
+/* Peças, prazo e botão */
+.enc-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 30px;
+    flex-shrink: 0;
+}
+
+.enc-resumo {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    white-space: nowrap;
+}
+
+.enc-pecas {
+    color: #1A1410;
+    font-size: 0.85rem;
+}
+
+.enc-pecas strong {
+    color: #B28D38;
+    font-weight: 700;
+}
+
+.enc-prazo {
+    color: #8C8175;
+    font-size: 0.82rem;
+}
+
+.enc-open-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    color: #C9A84C;
+    background: transparent;
+    border: 1px solid rgba(201, 168, 76, 0.5);
+    font-size: 1.5rem;
+    line-height: 1;
+    transition: color 0.2s, background 0.2s;
+}
+
+.enc-row:hover .enc-open-btn {
+    color: #FFFFFF;
+    background: #C9A84C;
+}
+
+/* Lista vazia */
+.enc-empty {
+    padding: 45px 20px;
+    color: #8C8175;
+    text-align: center;
+    background: #FFFFFF;
+}
+
+.enc-empty p {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+/* Responsividade */
+@media (max-width: 768px) {
+    .enc-topbar {
+        flex-wrap: wrap;
+        padding-bottom: 12px;
+    }
+
+    .enc-tab {
+        padding: 0 12px;
+        font-size: 0.72rem;
+    }
+
+    .enc-filtros {
+        flex-direction: column;
+    }
+
+    .enc-estado {
+        width: 100%;
+        max-width: none;
+    }
+
+    .enc-row {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 15px;
+        padding: 18px;
+    }
+
+    .enc-actions {
+        justify-content: space-between;
+        width: 100%;
+    }
+
+    .enc-resumo {
+        align-items: flex-start;
+    }
+}
+
+/* =========================================
+   MODAL CRIAR ENCOMENDA (3 passos)
+========================================= */
+.modal-dialog.enc-modal-dialog {
+    --bs-modal-width: 1080px;
+    max-width: 1080px;
+}
+
+.enc-modal {
+    font-family: 'Outfit', sans-serif;
+    color: #1A1410;
+    border: 1px solid rgba(201, 168, 76, 0.4);
+    border-radius: 0;
+    box-shadow: 0 24px 60px rgba(26, 20, 16, 0.14);
+}
+
+.enc-modal .modal-header {
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 34px 40px 22px;
+    border-bottom: 1px solid #F0EBE1;
+}
+
+.enc-modal-kicker {
+    margin: 0 0 12px;
+    color: #C9A84C;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+}
+
+.enc-modal .modal-title {
+    margin: 0;
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.55rem;
+    font-weight: 400;
+}
+
+/* X fino */
+.enc-modal .btn-close {
+    width: 20px;
+    height: 20px;
+    margin: 4px 0 0 auto;
+    padding: 0;
+    opacity: 0.7;
+    background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2 2L18 18M18 2L2 18' stroke='%231A1410' stroke-width='1.3' fill='none'/%3E%3C/svg%3E") center / 20px 20px no-repeat;
+}
+
+.enc-modal .btn-close:hover {
+    opacity: 1;
+}
+
+/* Barra de progresso */
+.enc-passos {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 20px 40px 0;
+}
+
+.enc-passo-barra {
+    height: 2px;
+    background: #F3EAD3;
+    transition: background 0.2s;
+}
+
+.enc-passo-barra.ativo {
+    background: #C9A84C;
+}
+
+.enc-modal .modal-body {
+    padding: 10px 40px 20px;
+}
+
+.enc-passo {
+    max-width: 840px;
+    margin: 0 auto;
+}
+
+.enc-passo-vazio {
+    padding: 50px 0;
+    color: #8C8175;
+    text-align: center;
+}
+
+.enc-modal-erro {
+    max-width: 840px;
+    margin: 0 auto 14px;
+    padding: 10px 14px;
+    color: #8A2B1F;
+    background: #FBEDEA;
+    border: 1px solid #E7C2BA;
+    font-size: 0.85rem;
+}
+
+/* Campos */
+.enc-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    margin: 0 0 24px;
+    padding: 0;
+    border: 0;
+}
+
+.enc-form-group label,
+.enc-form-group legend {
+    margin: 0;
+    padding: 0;
+    float: none;
+    width: auto;
+    color: #C9A84C;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+}
+
+.enc-form-group input[type="text"],
+.enc-form-group input[type="number"],
+.enc-form-group select {
+    width: 100%;
+    height: 52px;
+    padding: 0 15px;
+    color: #1A1410;
+    background-color: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.4);
+    border-radius: 0;
+    outline: none;
+    font-family: inherit;
+    font-size: 0.95rem;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.enc-form-group select {
+    appearance: none;
+    padding-right: 40px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23B28D38' stroke-width='1.3' fill='none'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 15px center;
+    background-size: 12px 8px;
+    cursor: pointer;
+}
+
+.enc-form-group select:disabled {
+    color: #1A1410;
+    background-color: #FFFFFF;
+    cursor: not-allowed;
+    opacity: 1;
+}
+
+.enc-form-group input:focus,
+.enc-form-group select:focus {
+    border-color: #C9A84C;
+    box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.1);
+}
+
+.enc-form-group input::placeholder {
+    color: #A89586;
+}
+
+/* Tira as setas do campo numérico */
+.enc-form-group input[type="number"] {
+    -moz-appearance: textfield;
+}
+
+.enc-form-group input[type="number"]::-webkit-outer-spin-button,
+.enc-form-group input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+/* Sexo e idade lado a lado */
+.enc-form-linha {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 20px;
+    align-items: start;
+}
+
+.enc-sexo legend {
+    margin-bottom: 10px;
+}
+
+.enc-sexo-opcoes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+}
+
+.enc-sexo-btn {
+    position: relative;
+    margin: 0;
+    cursor: pointer;
+}
+
+.enc-sexo-btn input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.enc-sexo-btn span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 47px;
+    color: #66594E;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.4);
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.enc-sexo-btn:hover span {
+    border-color: #C9A84C;
+}
+
+.enc-sexo-btn input:checked + span {
+    color: #1A1410;
+    background: #F7F0DE;
+    border-color: #C9A84C;
+}
+
+.enc-sexo-btn input:focus-visible + span {
+    box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.2);
+}
+
+/* Rodapé */
+.enc-modal-footer {
+    justify-content: space-between;
+    padding: 24px 40px;
+    border-top: 1px solid #F0EBE1;
+}
+
+.enc-modal-footer > * {
+    margin: 0;
+}
+
+.enc-btn-cancelar,
+.enc-btn-anterior,
+.enc-btn-seguinte {
+    min-width: 152px;
+    height: 47px;
+    padding: 0 28px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    border-radius: 0;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.enc-btn-cancelar,
+.enc-btn-anterior {
+    color: #66594E;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.5);
+}
+
+.enc-btn-cancelar:hover,
+.enc-btn-anterior:hover {
+    background: #F7F4EE;
+}
+
+.enc-btn-seguinte {
+    margin-left: auto !important;
+    color: #1A1410;
+    background: #C9A84C;
+    border: 1px solid #C9A84C;
+}
+
+.enc-btn-seguinte:hover:not(:disabled) {
+    background: #B28D38;
+    border-color: #B28D38;
+}
+
+.enc-btn-seguinte:disabled {
+    color: #A89586;
+    background: #EEDFB8;
+    border-color: #EEDFB8;
+    cursor: not-allowed;
+}
+
+@media (max-width: 767px) {
+    .enc-modal .modal-header,
+    .enc-modal-footer {
+        padding-left: 20px;
+        padding-right: 20px;
+    }
+
+    .enc-passos {
+        padding: 16px 20px 0;
+    }
+
+    .enc-modal .modal-body {
+        padding: 10px 20px 20px;
+    }
+
+    .enc-form-linha {
+        grid-template-columns: 1fr;
+    }
+
+    .enc-sexo legend {
+    margin-bottom: 10px;
+}
+
+.enc-sexo-opcoes {
+        gap: 8px;
+    }
+
+    .enc-btn-cancelar,
+    .enc-btn-anterior,
+    .enc-btn-seguinte {
+        min-width: 0;
+    }
+}
+
+
+/* =========================================
+   MODAL CRIAR ENCOMENDA: PASSO 2 (TRABALHOS)
+========================================= */
+.enc-passo.enc-passo-largo {
+    max-width: none;
+}
+
+.enc-seccao-titulo {
+    margin: 18px 0 20px;
+    color: #C9A84C;
+    font-size: 0.85rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+}
+
+.enc-trabalhos {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.enc-trabalho {
+    background: #FCFAF6;
+    border: 1px solid #EFE6D2;
+    scroll-margin-top: 10px;
+}
+
+.enc-trabalho-topo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 25px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #F3EAD3;
+}
+
+.enc-trabalho-titulo {
+    margin: 0;
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.15rem;
+    font-weight: 400;
+}
+
+.enc-trabalho-remover {
+    padding: 4px 0;
+    color: #A0675A;
+    background: none;
+    border: 0;
+    font-family: inherit;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+}
+
+.enc-trabalho-remover:hover {
+    color: #8A2B1F;
+    text-decoration: underline;
+}
+
+.enc-trabalho-corpo {
+    padding: 25px 25px 4px;
+}
+
+.enc-label {
+    color: #C9A84C;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+}
+
+.enc-trabalho .enc-form-group input[type="text"],
+.enc-trabalho .enc-form-group input[type="date"],
+.enc-trabalho .enc-form-group select {
+    height: 52px;
+}
+
+.enc-form-group input[type="date"] {
+    width: 100%;
+    padding: 0 15px;
+    color: #1A1410;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.4);
+    border-radius: 0;
+    outline: none;
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+
+.enc-form-group textarea {
+    width: 100%;
+    padding: 12px 15px;
+    color: #1A1410;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.4);
+    border-radius: 0;
+    outline: none;
+    resize: vertical;
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+
+.enc-form-group input[type="date"]:focus,
+.enc-form-group textarea:focus {
+    border-color: #C9A84C;
+    box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.1);
+}
+
+.enc-form-group textarea::placeholder {
+    color: #A89586;
+}
+
+/* Botões de escolha (Físico/Digital, Laboratório/Clínica) */
+.enc-escolha legend {
+    margin-bottom: 10px;
+}
+
+.enc-opcoes {
+    display: grid;
+    gap: 10px;
+}
+
+.enc-opcoes-2 {
+    grid-template-columns: 1fr 1fr;
+}
+
+.enc-opcao-btn {
+    position: relative;
+    margin: 0;
+    cursor: pointer;
+}
+
+.enc-opcao-btn input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.enc-opcao-btn span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 47px;
+    color: #66594E;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.4);
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.enc-opcao-btn:hover span {
+    border-color: #C9A84C;
+}
+
+.enc-opcao-btn input:checked + span {
+    color: #1A1410;
+    background: #F7F0DE;
+    border-color: #C9A84C;
+}
+
+.enc-opcao-btn input:focus-visible + span {
+    box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.2);
+}
+
+/* Blocos de Físico / Digital */
+.enc-bloco-natureza {
+    margin: -4px 0 24px;
+    padding: 20px 20px 0;
+    background: #FFFFFF;
+    border: 1px dashed rgba(201, 168, 76, 0.45);
+}
+
+.enc-ajuda {
+    margin: -12px 0 18px;
+    color: #8C8175;
+    font-size: 0.8rem;
+}
+
+/* Anexos */
+.enc-anexo-btn {
+    position: relative;
+    align-self: flex-start;
+    margin: 0;
+    cursor: pointer;
+}
+
+.enc-anexo-btn input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.enc-anexo-btn span {
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 20px;
+    color: #B28D38;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.6);
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    transition: background 0.2s;
+}
+
+.enc-anexo-btn:hover span {
+    background: #F7F0DE;
+}
+
+.enc-anexo-btn input:focus-visible + span {
+    box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.2);
+}
+
+.enc-anexo-lista {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: #66594E;
+    font-size: 0.82rem;
+}
+
+.enc-anexo-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.enc-anexo-lista:empty {
+    display: none;
+}
+
+.enc-anexo-lista li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 6px 6px 12px;
+    background: #FCFAF6;
+    border: 1px solid #EFE6D2;
+}
+
+.enc-anexo-nome {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.enc-anexo-apagar {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: #A0675A;
+    background: transparent;
+    border: 1px solid transparent;
+    font-size: 1.2rem;
+    line-height: 1;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.enc-anexo-apagar:hover,
+.enc-anexo-apagar:focus-visible {
+    color: #8A2B1F;
+    background: #FBEDEA;
+    border-color: #E7C2BA;
+    outline: none;
+}
+
+/* Dentes */
+.enc-dentes-ajuda {
+    margin: -2px 0 4px;
+    color: #66594E;
+    font-size: 0.85rem;
+}
+
+/* Odontograma: só os dentes, cada um clicável e com o número */
+.enc-odontograma {
+    padding: 10px 0 4px;
+}
+
+.enc-odontograma-svg {
+    display: block;
+    width: 100%;
+    max-width: 820px;
+    height: auto;
+    margin: 0 auto;
+    overflow: visible;
+    user-select: none;
+}
+
+.enc-dente {
+    cursor: pointer;
+    outline: none;
+}
+
+.enc-dente-area {
+    fill: transparent;
+}
+
+.enc-dente .coroa {
+    fill: #F8F9FB;
+    transition: fill 0.15s;
+}
+
+.enc-dente .raiz {
+    fill: #EFD9AF;
+    transition: fill 0.15s;
+}
+
+.enc-dente .detalhe {
+    fill: #A3A3A3;
+}
+
+.enc-dente .contorno {
+    fill: #1A1A1A;
+}
+
+.enc-dente-num {
+    fill: #8C8175;
+    font-family: 'Outfit', sans-serif;
+    font-size: 15px;
+    transition: fill 0.15s;
+}
+
+/* Ao passar por cima */
+.enc-dente:hover .coroa {
+    fill: #F7EBCB;
+}
+
+.enc-dente:hover .enc-dente-num {
+    fill: #B28D38;
+}
+
+/* Foco do teclado */
+.enc-dente:focus-visible .contorno {
+    fill: #B28D38;
+}
+
+/* Dente escolhido */
+.enc-dente.ativo .coroa {
+    fill: #C9A84C;
+}
+
+.enc-dente.ativo .raiz {
+    fill: #E2C77A;
+}
+
+.enc-dente.ativo .enc-dente-num {
+    fill: #1A1410;
+    font-weight: 700;
+}
+
+.enc-adicionar-wrap {
+    display: flex;
+    justify-content: center;
+    margin: 30px 0 6px;
+}
+
+.enc-btn-adicionar {
+    height: 47px;
+    padding: 0 25px;
+    color: #C9A84C;
+    background: #FFFFFF;
+    border: 1px solid rgba(201, 168, 76, 0.6);
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    transition: background 0.2s;
+}
+
+.enc-btn-adicionar:hover {
+    background: #F7F0DE;
+}
+
+@media (max-width: 767px) {
+    .enc-trabalho-corpo {
+        padding: 18px 15px 4px;
+    }
+
+    .enc-dente-num {
+        font-size: 18px;
+    }
+}
+
+
+/* =========================================
+   MODAL CRIAR ENCOMENDA: PASSO 3 (CONFIRMAR)
+========================================= */
+.enc-resumo-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+    padding: 20px 0 10px;
+}
+
+.enc-resumo-cartao {
+    padding: 26px 25px;
+    background: #FFFFFF;
+    border: 1px solid #F3EAD3;
+}
+
+.enc-resumo-kicker {
+    display: block;
+    margin-bottom: 10px;
+    color: #C9A84C;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+}
+
+.enc-resumo-cliente {
+    margin: 0 0 8px;
+    color: #1A1410;
+    font-family: inherit;
+    font-size: 1.05rem;
+    font-weight: 500;
+}
+
+.enc-resumo-topo {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 14px;
+}
+
+.enc-resumo-trabalho {
+    margin: 0;
+    color: #1A1410;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.3rem;
+    font-weight: 400;
+}
+
+.enc-resumo-natureza {
+    color: #C9A84C;
+    font-size: 0.9rem;
+}
+
+.enc-resumo-servico {
+    margin: 0 0 6px;
+    color: #1A1410;
+    font-size: 1.05rem;
+}
+
+.enc-resumo-linha {
+    margin: 0 0 5px;
+    color: #66594E;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.enc-resumo-suave {
+    color: #8C8175;
+}
+
+.enc-resumo-texto {
+    white-space: pre-line;
+}
+
+.enc-btn-seguinte.enc-btn-confirmar:not(:disabled) {
+    border-color: #1A1410;
+    border-radius: 3px;
+}
+
+
+/* Mensagens da página (sucesso / erro) */
+.enc-mensagens {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.enc-mensagem {
+    padding: 12px 16px;
+    color: #1A1410;
+    background: #F7F0DE;
+    border: 1px solid rgba(201, 168, 76, 0.5);
+    font-size: 0.9rem;
+}
+
+.enc-mensagem.success {
+    color: #2F5130;
+    background: #EEF5EC;
+    border-color: #BFD8BA;
+}
+
+.enc-mensagem.error {
+    color: #8A2B1F;
+    background: #FBEDEA;
+    border-color: #E7C2BA;
+}

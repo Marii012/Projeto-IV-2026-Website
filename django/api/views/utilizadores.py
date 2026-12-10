@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from api.permissions import ApenasAdministrador
 from api.basedados import (
     atualizar_utilizador,
+    atualizar_utilizador_admin,
     contar_utilizadores,
     criar_utilizador_admin,
     eliminar_utilizador,
@@ -15,6 +16,7 @@ from api.basedados import (
     listar_colaboradores_painel,
     listar_utilizadores,
     obter_utilizador,
+    obter_utilizador_detalhe,
     obter_utilizador_por_email,
 )
 
@@ -211,6 +213,7 @@ def criar_admin(request):
             telefone=dados.get('telefone'),
             nif=dados.get('nif'),
             morada=dados.get('morada'),
+            moradas=dados.get('moradas'),
         )
     except ValueError as erro:
         return Response({'erro': str(erro)}, status=400)
@@ -220,3 +223,42 @@ def criar_admin(request):
         'id': id_utilizador,
         'password_temporaria': password
     }, status=201)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def detalhe_admin(request, id):
+    """Toda a informação de um cliente ou colaborador (modal de edição)."""
+    detalhe = obter_utilizador_detalhe(id)
+
+    if detalhe is None:
+        return Response({'erro': 'Utilizador não encontrado.'}, status=404)
+
+    return Response(detalhe)
+
+
+@api_view(['PUT'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def editar_admin(request, id):
+    """O administrador edita um cliente ou colaborador (nome, email, estado,
+    e ainda telefone, NIF e moradas no caso dos clientes, ou cargo nos colaboradores)."""
+    dados = request.data
+
+    try:
+        encontrado = atualizar_utilizador_admin(
+            id,
+            nome=dados.get('nome'),
+            email=dados.get('email'),
+            id_estado=dados.get('id_estado'),
+            telefone=dados.get('telefone'),
+            nif=dados.get('nif'),
+            moradas=dados.get('moradas'),
+            cargo=dados.get('cargo'),
+        )
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+
+    if not encontrado:
+        return Response({'erro': 'Utilizador não encontrado.'}, status=404)
+
+    return Response({'mensagem': 'Utilizador atualizado com sucesso.'})
