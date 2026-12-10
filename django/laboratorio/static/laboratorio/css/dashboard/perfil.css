@@ -410,6 +410,60 @@
     border-color: #B5944B;
 }
 
+.modal-overlay .password-input-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.modal-overlay .password-input-wrapper input {
+    padding-right: 48px;
+}
+
+.modal-overlay .password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    display: grid;
+    width: 38px;
+    height: 38px;
+    padding: 8px;
+    place-items: center;
+    transform: translateY(-50%);
+    background: transparent;
+    border: 0;
+    color: #8C7A52;
+    cursor: pointer;
+}
+
+.modal-overlay .password-toggle:hover,
+.modal-overlay .password-toggle:focus-visible {
+    color: #B5944B;
+}
+
+.modal-overlay .password-toggle:focus-visible {
+    outline: 1px solid #B5944B;
+    outline-offset: 1px;
+}
+
+.modal-overlay .password-toggle svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.6;
+}
+
+.modal-overlay .password-toggle-slash {
+    opacity: 1;
+    transition: opacity 0.2s ease;
+}
+
+.modal-overlay .password-toggle[aria-pressed="true"] .password-toggle-slash {
+    opacity: 0;
+}
+
 /* Autofill do navegador */
 
 .modal-overlay .campo-grupo input:-webkit-autofill,
@@ -427,7 +481,7 @@
 .modal-divisor {
     margin: 1.5rem 0;
     border: 0;
-    border-top: 1px solid #ECE4D3;
+    border-top: 1px solid #9a7b32;
 }
 
 /* Rodapé */
@@ -575,4 +629,46 @@
     .dropdown-acoes {
         width: 220px;
     }
+}
+
+.link-esqueceu {
+    background: none;
+    border: none;
+    padding: 0;
+    color: #C5A243;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.link-esqueceu:hover {
+    color: #B39034;
+}
+
+.modal-texto-recuperacao {
+    color: #7A756B;
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 24px;
+}
+
+.btn-voltar-dashboard {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #7A756B;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 400;
+    margin-bottom: 20px;
+    transition: color 0.2s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+.btn-voltar-dashboard:hover {
+    color: #C5A243;
+}
+
+.btn-voltar-dashboard i {
+    font-size: 16px;
 }

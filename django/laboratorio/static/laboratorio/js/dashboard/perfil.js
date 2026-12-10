@@ -1,5 +1,18 @@
-
 document.addEventListener('DOMContentLoaded', function () {
+
+    document.querySelectorAll('[data-password-toggle]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const passwordInput = button.parentElement.querySelector('input');
+            const passwordVisible = passwordInput.type === 'text';
+
+            passwordInput.type = passwordVisible ? 'password' : 'text';
+            button.setAttribute('aria-pressed', String(!passwordVisible));
+            button.setAttribute(
+                'aria-label',
+                passwordVisible ? 'Mostrar palavra-passe' : 'Ocultar palavra-passe'
+            );
+        });
+    });
 
     // MENU DOS TRÊS PONTOS
     const btnMenu = document.getElementById('btnMenuAcoes');
@@ -24,6 +37,53 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // VISTAS DO MODAL DA PALAVRA-PASSE
+    const vistaAlterar = document.getElementById('vistaAlterarPassword');
+    const vistaRecuperar = document.getElementById('vistaRecuperarPassword');
+
+    const botoesRecuperar = document.querySelectorAll('[data-recuperar-password]');
+    const modalPassword = document.getElementById('modalPassword');
+    const btnVoltarAlterar = document.getElementById('btnVoltarAlterarPassword');
+
+    function mostrarVistaPassword(vista) {
+        if (!vistaAlterar || !vistaRecuperar) return;
+
+        vistaAlterar.hidden = vista !== 'alterar';
+        vistaRecuperar.hidden = vista !== 'recuperar';
+    }
+
+    botoesRecuperar.forEach(function (botao) {
+        botao.addEventListener('click', function () {
+            const modalOrigem = botao.closest('.modal-overlay');
+
+            if (modalOrigem && modalOrigem.id !== 'modalPassword') {
+                modalOrigem.classList.remove('aberto');
+                modalOrigem.setAttribute('aria-hidden', 'true');
+            }
+
+            mostrarVistaPassword('recuperar');
+
+            if (modalPassword) {
+                modalPassword.classList.add('aberto');
+                modalPassword.setAttribute('aria-hidden', 'false');
+            }
+        });
+    });
+
+    if (btnVoltarAlterar) {
+        btnVoltarAlterar.addEventListener('click', function () {
+            mostrarVistaPassword('alterar');
+        });
+    }
+
+    const btnVoltarFooter = document.getElementById('btnVoltarAlterarPasswordFooter');
+
+    if (btnVoltarFooter) {
+        btnVoltarFooter.addEventListener('click', function () {
+            mostrarVistaPassword('alterar');
+        });
+    }
+
     // ABRIR MODAIS
     const botoesAbrir = document.querySelectorAll('[data-abrir-modal]');
 
@@ -38,6 +98,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 modal.classList.add('aberto');
                 modal.setAttribute('aria-hidden', 'false');
             }
+
+            mostrarVistaPassword('alterar');
 
             if (dropdown) {
                 dropdown.classList.remove('ativo');
@@ -59,18 +121,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 modal.classList.remove('aberto');
                 modal.setAttribute('aria-hidden', 'true');
             }
-        });
-    });
 
-    // FECHAR AO CLICAR FORA DA CAIXA
-    document.querySelectorAll('.modal-overlay').forEach(function (modal) {
-
-        modal.addEventListener('click', function (evento) {
-
-            if (evento.target === modal) {
-                modal.classList.remove('aberto');
-                modal.setAttribute('aria-hidden', 'true');
-            }
+            mostrarVistaPassword('alterar');
         });
     });
 
@@ -83,6 +135,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 modal.classList.remove('aberto');
                 modal.setAttribute('aria-hidden', 'true');
             });
+
+            mostrarVistaPassword('alterar');
 
             if (dropdown) {
                 dropdown.classList.remove('ativo');
