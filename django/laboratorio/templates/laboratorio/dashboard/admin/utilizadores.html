@@ -4,6 +4,7 @@
 {% block title %}Utilizadores | Administrador{% endblock %}
 
 {% block extra_css %}
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/utilizadores.css' %}">
 {% endblock %}
 
@@ -82,7 +83,8 @@
             type="search"
             name="pesquisa"
             class="users-search"
-            placeholder="Pesquisar por nome, NIF ou e-mail..."
+            placeholder="{% if tipo_atual == 'colaboradores' %}Pesquisar por nome ou e-mail...{% else %}Pesquisar por nome, NIF ou e-mail...{% endif %}"
+            autocomplete="off"
             value="{{ pesquisa|default:'' }}">
 
     </form>
@@ -138,7 +140,7 @@
 
                     {% endif %}
 
-                    <a href="{% url 'utilizadores_admin' %}?tipo={{ tipo_atual }}&editar={{ utilizador.id }}"
+                    <a href="{% url 'utilizadores_admin' %}?tipo={{ tipo_atual }}{% if pesquisa %}&pesquisa={{ pesquisa|urlencode }}{% endif %}&editar={{ utilizador.id }}"
                        class="user-edit-btn" aria-label="Editar {{ utilizador.nome }}" title="Editar utilizador">
 
                         <span aria-hidden="true">✎</span>
@@ -172,21 +174,15 @@
      aria-labelledby="tituloModalCliente"
      aria-hidden="true">
 
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered users-modal-form">
 
         <div class="modal-content users-modal">
 
             <div class="modal-header">
 
-                <div>
-                    <p class="users-modal-kicker">
-                        GESTÃO DE UTILIZADORES
-                    </p>
-
-                    <h5 class="modal-title" id="tituloModalCliente">
-                        Criar cliente
-                    </h5>
-                </div>
+                <h5 class="modal-title" id="tituloModalCliente">
+                    Criar Cliente
+                </h5>
 
                 <button
                     type="button"
@@ -218,120 +214,106 @@
 
                     {% endif %}
 
-                    <!-- Nome -->
-                    <div class="users-form-group">
+                    <div class="users-form-grid">
 
-                        <label for="nomeCliente">
-                            Nome / Clínica
-                        </label>
+                        <!-- Coluna esquerda -->
+                        <div class="users-form-col">
 
-                        <input
-                            type="text"
-                            id="nomeCliente"
-                            name="nome"
-                            placeholder="Nome da pessoa ou clínica"
-                            maxlength="120"
-                            value="{{ dados_formulario.nome|default:'' }}"
-                            required>
+                            <div class="users-form-group">
+                                <label for="nomeCliente">Nome / Clínica</label>
+                                <input
+                                    type="text"
+                                    id="nomeCliente"
+                                    name="nome"
+                                    placeholder="Clínica Exemplo"
+                                    maxlength="120"
+                                    value="{{ dados_formulario.nome|default:'' }}"
+                                    required>
+                            </div>
 
-                    </div>
+                            <div class="users-form-group">
+                                <label for="emailCliente">E-mail</label>
+                                <input
+                                    type="email"
+                                    id="emailCliente"
+                                    name="email"
+                                    placeholder="email@exemplo.pt"
+                                    maxlength="150"
+                                    value="{{ dados_formulario.email|default:'' }}"
+                                    required>
+                            </div>
 
-                    <!-- Email -->
-                    <div class="users-form-group">
+                            <div class="users-form-group">
+                                <label for="telefoneCliente">Telefone</label>
+                                <input
+                                    type="tel"
+                                    id="telefoneCliente"
+                                    name="telefone"
+                                    placeholder="+351 000 000 000"
+                                    maxlength="20"
+                                    value="{{ dados_formulario.telefone|default:'' }}"
+                                    required>
+                            </div>
 
-                        <label for="emailCliente">
-                            E-mail
-                        </label>
+                        </div>
 
-                        <input
-                            type="email"
-                            id="emailCliente"
-                            name="email"
-                            placeholder="exemplo@email.com"
-                            maxlength="150"
-                            value="{{ dados_formulario.email|default:'' }}"
-                            required>
+                        <!-- Coluna direita -->
+                        <div class="users-form-col">
 
-                    </div>
+                            <div class="users-form-group">
+                                <label for="nifCliente">NIF</label>
+                                <input
+                                    type="text"
+                                    id="nifCliente"
+                                    name="nif"
+                                    placeholder="500 000 000"
+                                    maxlength="9"
+                                    minlength="9"
+                                    pattern="[0-9]{9}"
+                                    inputmode="numeric"
+                                    title="O NIF deve conter exatamente 9 algarismos."
+                                    value="{{ dados_formulario.nif|default:'' }}"
+                                    required>
+                            </div>
 
-                    <!-- Telefone -->
-                    <div class="users-form-group">
+                            <div class="users-form-group">
+                                <label for="moradaCliente1">Morada</label>
 
-                        <label for="telefoneCliente">
-                            Telefone
-                        </label>
+                                <div id="moradasCliente" data-max="4">
+                                    {% for morada in moradas_cliente %}
+                                        <div class="morada-linha">
+                                            <input
+                                                type="text"
+                                                {% if forloop.first %}id="moradaCliente1"{% endif %}
+                                                name="morada[]"
+                                                placeholder="Rua, nº, código postal, cidade"
+                                                maxlength="255"
+                                                value="{{ morada }}"
+                                                required>
+                                            <button
+                                                type="button"
+                                                class="users-remove-morada"
+                                                aria-label="Remover morada"
+                                                title="Remover morada">&times;</button>
+                                        </div>
+                                    {% endfor %}
+                                </div>
 
-                        <input
-                            type="tel"
-                            id="telefoneCliente"
-                            name="telefone"
-                            placeholder="Número de telefone"
-                            maxlength="20"
-                            value="{{ dados_formulario.telefone|default:'' }}"
-                            required>
+                                <button
+                                    type="button"
+                                    id="addMoradaCliente"
+                                    class="users-add-link">
+                                    + Adicionar morada
+                                </button>
+                            </div>
 
-                    </div>
-
-                    <!-- NIF -->
-                    <div class="users-form-group">
-
-                        <label for="nifCliente">
-                            NIF
-                        </label>
-
-                        <input
-                            type="text"
-                            id="nifCliente"
-                            name="nif"
-                            placeholder="Ex.: 123456789"
-                            maxlength="9"
-                            minlength="9"
-                            pattern="[0-9]{9}"
-                            inputmode="numeric"
-                            title="O NIF deve conter exatamente 9 algarismos."
-                            value="{{ dados_formulario.nif|default:'' }}"
-                            required>
-
-                        <small>
-                            Introduz exatamente 9 algarismos.
-                        </small>
-
-                    </div>
-
-                    <!-- Morada -->
-                    <div class="users-form-group">
-
-                        <label for="moradaCliente">
-                            Morada
-                        </label>
-
-                        <input
-                            type="text"
-                            id="moradaCliente"
-                            name="morada"
-                            placeholder="Morada completa"
-                            value="{{ dados_formulario.morada|default:'' }}"
-                            required>
-
-                    </div>
-
-                    <!-- Botões -->
-                    <div class="users-modal-actions">
-
-                        <button
-                            type="button"
-                            class="users-cancel-btn"
-                            data-bs-dismiss="modal">
-                            Cancelar
-                        </button>
-
-                        <button
-                            type="submit"
-                            class="users-save-btn">
-                            Criar cliente
-                        </button>
+                        </div>
 
                     </div>
+
+                    <button type="submit" class="users-save-btn users-save-full">
+                        Criar cliente
+                    </button>
 
                 </form>
 
@@ -354,21 +336,15 @@
      aria-labelledby="tituloModalColaborador"
      aria-hidden="true">
 
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered users-modal-form users-modal-estreito">
 
         <div class="modal-content users-modal">
 
             <div class="modal-header">
 
-                <div>
-                    <p class="users-modal-kicker">
-                        GESTÃO DE UTILIZADORES
-                    </p>
-
-                    <h5 class="modal-title" id="tituloModalColaborador">
-                        Criar colaborador
-                    </h5>
-                </div>
+                <h5 class="modal-title" id="tituloModalColaborador">
+                    Criar Colaborador
+                </h5>
 
                 <button
                     type="button"
@@ -400,59 +376,45 @@
 
                     {% endif %}
 
-                    <!-- Nome -->
-                    <div class="users-form-group">
+                    <div class="users-form-grid">
 
-                        <label for="nomeColaborador">
-                            Nome
-                        </label>
+                        <div class="users-form-col">
 
-                        <input
-                            type="text"
-                            id="nomeColaborador"
-                            name="nome"
-                            placeholder="Nome completo"
-                            maxlength="100"
-                            value="{{ dados_formulario.nome|default:'' }}"
-                            required>
+                            <div class="users-form-group">
+                                <label for="nomeColaborador">Nome</label>
+                                <input
+                                    type="text"
+                                    id="nomeColaborador"
+                                    name="nome"
+                                    placeholder="Nome completo"
+                                    maxlength="100"
+                                    value="{{ dados_formulario.nome|default:'' }}"
+                                    required>
+                            </div>
 
-                    </div>
+                        </div>
 
-                    <!-- Email -->
-                    <div class="users-form-group">
+                        <div class="users-form-col">
 
-                        <label for="emailColaborador">
-                            E-mail
-                        </label>
+                            <div class="users-form-group">
+                                <label for="emailColaborador">E-mail</label>
+                                <input
+                                    type="email"
+                                    id="emailColaborador"
+                                    name="email"
+                                    placeholder="email@exemplo.pt"
+                                    maxlength="150"
+                                    value="{{ dados_formulario.email|default:'' }}"
+                                    required>
+                            </div>
 
-                        <input
-                            type="email"
-                            id="emailColaborador"
-                            name="email"
-                            placeholder="exemplo@email.com"
-                            maxlength="150"
-                            value="{{ dados_formulario.email|default:'' }}"
-                            required>
-
-                    </div>
-
-                    <!-- Botões -->
-                    <div class="users-modal-actions">
-
-                        <button
-                            type="button"
-                            class="users-cancel-btn"
-                            data-bs-dismiss="modal">
-                            Cancelar
-                        </button>
-
-                        <button
-                            type="submit"
-                            class="users-save-btn">
-                            Criar colaborador
-                        </button>
+                        </div>
 
                     </div>
+
+                    <button type="submit" class="users-save-btn users-save-full">
+                        Criar colaborador
+                    </button>
 
                 </form>
 
@@ -463,6 +425,235 @@
     </div>
 
 </div>
+
+
+<!-- ===================================== -->
+<!-- MODAL EDITAR UTILIZADOR (cliente ou colaborador) -->
+<!-- ===================================== -->
+
+{% if utilizador_edicao %}
+
+<div class="modal fade"
+     id="modalEditarUtilizador"
+     data-abrir="1"
+     tabindex="-1"
+     aria-labelledby="tituloModalEditar"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-dialog-centered users-modal-form {% if utilizador_edicao.tipo == 'colaborador' %}users-modal-estreito{% endif %}">
+
+        <div class="modal-content users-modal">
+
+            <div class="modal-header">
+
+                <h5 class="modal-title" id="tituloModalEditar">
+                    Editar {% if utilizador_edicao.tipo == 'cliente' %}Cliente{% else %}Colaborador{% endif %}
+                </h5>
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Fechar">
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <form method="POST"
+                      action="{% url 'utilizadores_admin' %}">
+
+                    {% csrf_token %}
+
+                    <input type="hidden" name="acao" value="editar">
+                    <input type="hidden" name="id_utilizador" value="{{ utilizador_edicao.id }}">
+                    <input type="hidden" name="tipo_lista" value="{{ tipo_atual }}">
+                    <input type="hidden" name="pesquisa" value="{{ pesquisa }}">
+
+                    {% if erro_edicao %}
+
+                        <div class="alert alert-danger" role="alert">
+                            <strong>Não foi possível guardar as alterações.</strong>
+                            <p class="mb-0 mt-1">{{ erro_edicao }}</p>
+                        </div>
+
+                    {% endif %}
+
+                    <!-- Informação que não se edita -->
+                    <dl class="users-info-strip">
+
+                        <div>
+                            <dt>Tipo</dt>
+                            <dd>{% if utilizador_edicao.tipo == 'cliente' %}Cliente{% else %}Colaborador{% endif %}</dd>
+                        </div>
+
+                        <div>
+                            <dt>Registado em</dt>
+                            <dd>{{ utilizador_edicao.data_registo|date:"d/m/Y"|default:"—" }}</dd>
+                        </div>
+
+                        {% if utilizador_edicao.tipo == 'cliente' %}
+
+                            <div>
+                                <dt>Aprovado em</dt>
+                                <dd>{{ utilizador_edicao.data_aprovacao|date:"d/m/Y"|default:"—" }}</dd>
+                            </div>
+
+                            <div>
+                                <dt>Trabalhos</dt>
+                                <dd>{{ utilizador_edicao.total_trabalhos|default:"0" }}</dd>
+                            </div>
+
+                        {% endif %}
+
+                    </dl>
+
+                    <div class="users-form-grid">
+
+                        <!-- Coluna esquerda -->
+                        <div class="users-form-col">
+
+                            <div class="users-form-group">
+                                <label for="nomeEdicao">{% if utilizador_edicao.tipo == 'cliente' %}Nome / Clínica{% else %}Nome{% endif %}</label>
+                                <input
+                                    type="text"
+                                    id="nomeEdicao"
+                                    name="nome"
+                                    maxlength="{% if utilizador_edicao.tipo == 'cliente' %}120{% else %}100{% endif %}"
+                                    value="{{ utilizador_edicao.nome|default:'' }}"
+                                    required>
+                            </div>
+
+                            <div class="users-form-group">
+                                <label for="emailEdicao">E-mail</label>
+                                <input
+                                    type="email"
+                                    id="emailEdicao"
+                                    name="email"
+                                    maxlength="150"
+                                    value="{{ utilizador_edicao.email|default:'' }}"
+                                    required>
+                            </div>
+
+                            {% if utilizador_edicao.tipo == 'cliente' %}
+
+                                <div class="users-form-group">
+                                    <label for="telefoneEdicao">Telefone</label>
+                                    <input
+                                        type="tel"
+                                        id="telefoneEdicao"
+                                        name="telefone"
+                                        maxlength="20"
+                                        value="{{ utilizador_edicao.telefone|default:'' }}"
+                                        required>
+                                </div>
+
+                            {% else %}
+
+                                <div class="users-form-group">
+                                    <label for="cargoEdicao">Cargo</label>
+                                    <input
+                                        type="text"
+                                        id="cargoEdicao"
+                                        name="cargo"
+                                        maxlength="60"
+                                        value="{{ utilizador_edicao.cargo|default:'' }}">
+                                </div>
+
+                            {% endif %}
+
+                        </div>
+
+                        <!-- Coluna direita -->
+                        <div class="users-form-col">
+
+                            {% if utilizador_edicao.tipo == 'cliente' %}
+
+                                <div class="users-form-group">
+                                    <label for="nifEdicao">NIF</label>
+                                    <input
+                                        type="text"
+                                        id="nifEdicao"
+                                        name="nif"
+                                        maxlength="9"
+                                        minlength="9"
+                                        pattern="[0-9]{9}"
+                                        inputmode="numeric"
+                                        title="O NIF deve conter exatamente 9 algarismos."
+                                        value="{{ utilizador_edicao.nif|default:'' }}"
+                                        required>
+                                </div>
+
+                            {% endif %}
+
+                            <div class="users-form-group">
+                                <label for="estadoEdicao">Estado</label>
+                                <select id="estadoEdicao" name="id_estado" required>
+                                    {% for estado in utilizador_edicao.estados %}
+                                        <option value="{{ estado.id }}"
+                                            {% if estado.id == utilizador_edicao.id_estado %}selected{% endif %}>
+                                            {{ estado.descricao }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            {% if utilizador_edicao.tipo == 'cliente' %}
+
+                                <div class="users-form-group">
+                                    <label for="moradaEdicao1">Morada</label>
+
+                                    <div id="moradasEdicao" data-max="4" data-com-id="1">
+                                        {% for morada in utilizador_edicao.moradas %}
+                                            <div class="morada-linha">
+                                                <input type="hidden" name="morada_id[]" value="{{ morada.id|default:'' }}">
+                                                <input
+                                                    type="text"
+                                                    {% if forloop.first %}id="moradaEdicao1"{% endif %}
+                                                    name="morada[]"
+                                                    placeholder="Rua, nº, código postal, cidade"
+                                                    maxlength="255"
+                                                    value="{{ morada.morada }}"
+                                                    required>
+                                                <button
+                                                    type="button"
+                                                    class="users-remove-morada"
+                                                    aria-label="Remover morada"
+                                                    title="Remover morada">&times;</button>
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        id="addMoradaEdicao"
+                                        class="users-add-link">
+                                        + Adicionar morada
+                                    </button>
+                                </div>
+
+                            {% endif %}
+
+                        </div>
+
+                    </div>
+
+                    <button type="submit" class="users-save-btn users-save-full">
+                        Guardar alterações
+                    </button>
+
+                </form>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endif %}
 
 
 <!-- Abrir automaticamente o modal quando existe um erro -->
@@ -496,4 +687,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
 {% endif %}
 
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'laboratorio/js/admin/utilizadores.js' %}"></script>
 {% endblock %}
