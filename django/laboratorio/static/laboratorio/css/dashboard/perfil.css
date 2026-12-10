@@ -1,0 +1,578 @@
+/* =========================================
+   CONTA / PERFIL
+========================================= */
+
+.conta-wrapper {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 32px 24px;
+    font-family: 'Outfit', sans-serif;
+    color: #181818;
+}
+
+/* =========================================
+   LINK VOLTAR
+========================================= */
+
+.btn-voltar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 24px;
+
+    color: #7A756B;
+    font-family: 'Outfit', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-decoration: none;
+
+    transition: color 0.2s ease;
+}
+
+.btn-voltar:hover {
+    color: #181818;
+}
+
+/* =========================================
+   CARTÃO DO PERFIL
+========================================= */
+
+.perfil-card {
+    background-color: #FFFFFF;
+    border: 1px solid #EAE4D3;
+}
+
+.perfil-topo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 36px 40px;
+    border-bottom: 1px solid #EAE4D3;
+}
+
+.perfil-identidade {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+}
+
+.perfil-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    width: 72px;
+    height: 72px;
+
+    border-radius: 50%;
+    background-color: #C9A84C;
+    color: #FFFFFF;
+
+    font-family: 'Outfit', Georgia, serif;
+    font-size: 30px;
+    font-weight: 500;
+}
+
+.perfil-nome {
+    margin: 0 0 10px;
+
+    color: #181818;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 32px;
+    font-weight: 200;
+    line-height: 1.1;
+}
+
+.perfil-badge {
+    display: inline-block;
+    padding: 5px 12px;
+
+    border: 1px solid #EAE4D3;
+    color: #B39034;
+
+    font-family: 'Outfit', sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+/* =========================================
+   MENU DE OPÇÕES (TRÊS PONTOS)
+========================================= */
+
+.menu-acoes-wrapper {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.btn-tres-pontos {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 40px;
+    height: 40px;
+    padding: 0;
+
+    background-color: #FFFFFF;
+    border: 1px solid #EAE4D3;
+
+    color: #7A756B;
+    font-size: 19px;
+
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-tres-pontos:hover,
+.btn-tres-pontos[aria-expanded="true"] {
+    background-color: #FAF8F3;
+    border-color: #C5A243;
+    color: #181818;
+}
+
+/* Caixa que abre ao clicar nos três pontos */
+
+.dropdown-acoes {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 100;
+
+    display: none;
+    flex-direction: column;
+
+    width: 235px;
+    padding: 6px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #EAE4D3;
+    box-shadow: 0 8px 24px rgba(35, 29, 15, 0.12);
+}
+
+.dropdown-acoes.ativo {
+    display: flex;
+}
+
+/* Opções individuais */
+
+.dropdown-acoes .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+
+    width: 100%;
+    padding: 12px 13px;
+
+    background: transparent;
+    border: none;
+
+    color: #34312B;
+    font-family: 'Outfit', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.dropdown-acoes .dropdown-item i {
+    color: #B39034;
+    font-size: 15px;
+}
+
+.dropdown-acoes .dropdown-item:hover {
+    background-color: #F8F5EC;
+    color: #A48624;
+}
+
+/* =========================================
+   DETALHES DO PERFIL
+========================================= */
+
+.perfil-detalhes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+.detalhe-coluna {
+    padding: 28px 40px;
+}
+
+.detalhe-coluna:first-child {
+    border-right: 1px solid #EAE4D3;
+}
+
+.detalhe-label {
+    display: block;
+    margin-bottom: 8px;
+
+    color: #7A756B;
+    font-family: 'Outfit', sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.detalhe-valor {
+    margin: 0;
+
+    color: #181818;
+    font-family: 'Outfit', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+/* =========================================
+   MODAIS
+========================================= */
+
+
+/* =========================================
+   MODAIS - DEFINIÇÕES DA CONTA
+========================================= */
+
+/* Fundo e backdrop */
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;
+
+    display: none;
+    align-items: center;
+    justify-content: center;
+
+    padding: 1rem;
+
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.modal-overlay.aberto {
+    display: flex;
+}
+
+/* Caixa do modal */
+
+.modal-caixa {
+    width: 100%;
+    max-width: 540px;
+    max-height: 92vh;
+    overflow-y: auto;
+
+    background: #FFFFFF;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+
+    font-family: 'Outfit', sans-serif;
+}
+
+/* Cabeçalho */
+
+.modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+
+    padding: 1.5rem 2rem 1rem;
+    border-bottom: 1px solid #ECE4D3;
+}
+
+.modal-subtitulo {
+    display: block;
+    margin-left: 0.1rem;
+    margin-bottom: 0.25rem;
+
+    color: #B5944B;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.60rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.modal-titulo {
+    margin: 0.25rem 0 0;
+
+    color: #2B261D;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.4rem;
+    font-weight: 500;
+}
+
+/* Botão fechar */
+
+.btn-fechar-modal {
+    padding: 0;
+
+    background: none;
+    border: none;
+
+    color: #6C6558;
+    font-family: 'Outfit', sans-serif;
+    font-size: 1.5rem;
+    line-height: 1;
+
+    cursor: pointer;
+    transition: color 0.2s ease;
+}
+
+.btn-fechar-modal:hover {
+    color: #2B261D;
+}
+
+/* Corpo */
+
+.modal-body {
+    padding: 1.5rem 3rem;
+}
+
+/* Campos */
+
+.modal-overlay .campo-grupo {
+    margin-bottom: 1.1rem;
+}
+
+.modal-overlay .campo-grupo:last-child {
+    margin-bottom: 0;
+}
+
+.modal-overlay .campo-grupo label {
+    display: block;
+    margin-bottom: 0.4rem;
+
+    color: #B28D38;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+/* Linha do label e link de recuperar palavra-passe */
+
+.modal-overlay .label-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 0.4rem;
+}
+
+.modal-overlay .label-linha label {
+    margin-bottom: 0;
+}
+
+.modal-overlay .link-esqueceu {
+    color: #8C7A52;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.72rem;
+    text-decoration: none;
+}
+
+.modal-overlay .link-esqueceu:hover {
+    color: #2B261D;
+}
+
+/* Inputs */
+
+.modal-overlay .campo-grupo input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 43px;
+    padding: 0.7rem 0.9rem;
+
+    background: #FFFFFF;
+    border: 1px solid #DFD5BE;
+    border-radius: 0;
+
+    color: #2B261D;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.95rem;
+
+    outline: none;
+    transition: border-color 0.2s ease;
+}
+
+.modal-overlay .campo-grupo input::placeholder {
+    color: #A39E93;
+}
+
+.modal-overlay .campo-grupo input:focus {
+    border-color: #B5944B;
+}
+
+/* Autofill do navegador */
+
+.modal-overlay .campo-grupo input:-webkit-autofill,
+.modal-overlay .campo-grupo input:-webkit-autofill:hover,
+.modal-overlay .campo-grupo input:-webkit-autofill:focus,
+.modal-overlay .campo-grupo input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px #FFFFFF inset !important;
+    box-shadow: 0 0 0 1000px #FFFFFF inset;
+    -webkit-text-fill-color: #2B261D !important;
+    caret-color: #2B261D;
+}
+
+/* Divisor */
+
+.modal-divisor {
+    margin: 1.5rem 0;
+    border: 0;
+    border-top: 1px solid #ECE4D3;
+}
+
+/* Rodapé */
+
+.modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+
+    padding: 1.25rem 2rem;
+    border-top: 1px solid #ECE4D3;
+}
+
+/* Botões */
+
+.btn-cancelar,
+.btn-confirmar {
+    padding: 0.7rem 1.5rem;
+
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+
+    cursor: pointer;
+    transition: background-color 0.2s ease,
+                border-color 0.2s ease,
+                color 0.2s ease;
+}
+
+.btn-cancelar {
+    background: transparent;
+    border: 1px solid #DFD5BE;
+    color: #8C7A52;
+}
+
+.btn-cancelar:hover {
+    background: #F8F5ED;
+    border-color: #B5944B;
+    color: #5C5446;
+}
+
+.btn-confirmar {
+    background: #C0A02E;
+    border: 1px solid #C0A02E;
+    color: #FFFFFF;
+}
+
+.btn-confirmar:hover {
+    background: #A98C25;
+    border-color: #A98C25;
+}
+
+/* Responsividade */
+
+@media (max-width: 640px) {
+    .modal-caixa {
+        max-height: 95vh;
+    }
+
+    .modal-header {
+        padding: 1.5rem 1.25rem 1rem;
+    }
+
+    .modal-body {
+        padding: 1.5rem 1.25rem;
+    }
+
+    .modal-footer {
+        flex-direction: column-reverse;
+        padding: 1.25rem;
+    }
+
+    .btn-cancelar,
+    .btn-confirmar {
+        width: 100%;
+    }
+}
+
+/* =========================================
+   RESPONSIVO
+========================================= */
+
+@media (max-width: 640px) {
+    .conta-wrapper {
+        padding: 24px 16px;
+    }
+
+    .perfil-topo {
+        padding: 24px;
+        gap: 16px;
+    }
+
+    .perfil-identidade {
+        gap: 16px;
+    }
+
+    .perfil-avatar {
+        width: 58px;
+        height: 58px;
+        font-size: 25px;
+    }
+
+    .perfil-nome {
+        font-size: 26px;
+    }
+
+    .perfil-detalhes {
+        grid-template-columns: 1fr;
+    }
+
+    .detalhe-coluna {
+        padding: 20px 24px;
+    }
+
+    .detalhe-coluna:first-child {
+        border-right: none;
+        border-bottom: 1px solid #EAE4D3;
+    }
+
+    .modal-header {
+        padding: 24px 22px 18px;
+    }
+
+    .modal-body {
+        padding: 24px 22px;
+    }
+
+    .modal-footer {
+        flex-direction: column-reverse;
+        padding: 18px 22px;
+    }
+
+    .btn-cancelar,
+    .btn-confirmar {
+        width: 100%;
+    }
+
+    .modal-titulo {
+        font-size: 25px;
+    }
+
+    .dropdown-acoes {
+        width: 220px;
+    }
+}

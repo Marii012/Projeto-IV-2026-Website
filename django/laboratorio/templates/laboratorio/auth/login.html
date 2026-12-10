@@ -115,7 +115,13 @@
 
                 <div class="login-field">
 
-                    <label for="password">Palavra-passe</label>
+                    <div class="password-label-row">
+                        <label for="password">Palavra-passe</label>
+                    
+                        <a href="{% url 'recuperar_password' %}">
+                            Esqueceu-se da palavra-passe?
+                        </a>
+                    </div>
 
                     <div class="password-input-wrapper">
                         <input
