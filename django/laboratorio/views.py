@@ -1,11 +1,14 @@
+import json
+import re
 from functools import wraps
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.messages import get_messages
 from django.core.paginator import Paginator
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils.dateparse import parse_datetime
+from django.utils.dateparse import parse_date, parse_datetime
 from django.views.decorators.http import require_POST
 
 from laboratorio.api_client import ApiError, api
@@ -315,12 +318,263 @@ def dashboard_cliente(request):
     )
 
 
+MESES_CURTOS = [
+    'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+    'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
+]
+
+
+def _data_curta(valor):
+    """Ex.: '2024-09-28' -> '28 Set 2024' (None -> None)."""
+    data = _converter_data(valor)
+    if not data:
+        return None
+    return f'{data.day:02d} {MESES_CURTOS[data.month - 1]} {data.year}'
+
+
+def _classe_estado(descricao):
+    """Escolhe a cor da etiqueta pela descrição do estado (vem da BD)."""
+    texto = (descricao or '').lower()
+    for parte, classe in (
+        ('produ', 'producao'),
+        ('entreg', 'entrega'),
+        ('avalia', 'avaliacao'),
+        ('recus', 'recusada'),
+        ('cancel', 'recusada'),
+        ('conclu', 'concluida'),
+        ('espera', 'espera'),
+        ('standby', 'espera'),
+    ):
+        if parte in texto:
+            return classe
+    return 'neutro'
+
+
+def _encomenda_do_post(post):
+    """Junta os campos do modal "Criar encomenda" no JSON que a API espera.
+    Os trabalhos chegam como trabalho_<n>_<campo> (um <n> por cartão)."""
+    cliente = post.get('id_cliente', '')
+    nao_registado = cliente == 'avulso'
+
+    def texto(nome):
+        return (post.get(nome) or '').strip()
+
+    numeros = sorted(
+        {int(c.split('_')[1]) for c in post if re.fullmatch(r'trabalho_\d+_natureza', c)}
+    )
+
+    trabalhos = []
+    for n in numeros:
+        prefixo = f'trabalho_{n}_'
+        natureza = texto(prefixo + 'natureza')
+        servico = texto(prefixo + 'servico')
+        trabalhos.append({
+            'e_digital': natureza == 'digital',
+            'material_da_clinica': texto(prefixo + 'origem') == 'clinica',
+            'material_desc': (texto(prefixo + 'material') or None) if natureza == 'fisico' else None,
+            'material_obs': (texto(prefixo + 'descricao') or None) if natureza == 'fisico' else None,
+            'cor': texto(prefixo + 'cor') or None,
+            'dentes': texto(prefixo + 'dentes'),
+            'data_proxima_consulta': texto(prefixo + 'proxima_consulta') or None,
+            'id_tipo_trabalho': int(servico) if servico.isdigit() else None,
+        })
+
+    return {
+        'id_cliente': None if nao_registado or not cliente.isdigit() else int(cliente),
+        'cliente_nome_avulso': texto('cliente_nome_avulso') if nao_registado else None,
+        # Encomenda não tem id de morada: a morada escolhida (ou escrita) vai em texto.
+        'morada_avulsa': texto('morada_avulsa') if nao_registado else texto('morada'),
+        'medico_nome': texto('medico_nome'),
+        'paciente_identificador': texto('paciente_identificador'),
+        'paciente_sexo': texto('paciente_sexo'),
+        'paciente_idade': texto('paciente_idade'),
+        'trabalhos': trabalhos,
+    }
+
+
 @requer_tipo(1)
 def encomendas_admin(request):
+
+    # CRIAR ENCOMENDA (botão CONFIRMAR do modal). Os anexos ainda não são enviados.
+    if request.method == 'POST' and request.POST.get('acao') == 'criar':
+        try:
+            resposta = api(
+                'POST', '/encomendas/criar/', request,
+                json=_encomenda_do_post(request.POST)
+            )
+            id_encomenda = str((resposta or {}).get('id') or '')
+            referencia = f' ENC-{id_encomenda.zfill(3)}' if id_encomenda.isdigit() else ''
+            messages.success(request, f'Encomenda{referencia} criada com sucesso.')
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+        return redirect('encomendas_admin')
+
+    pesquisa = request.GET.get('pesquisa', '').strip()
+    estado_atual = request.GET.get('estado', '').strip()
+
+    params = {}
+    if pesquisa:
+        params['pesquisa'] = pesquisa
+    if estado_atual.isdigit():
+        params['estado'] = estado_atual
+    else:
+        estado_atual = ''
+
+    try:
+        dados = api('GET', '/encomendas/painel/', request, params=params)
+    except ApiError as erro:
+        messages.error(request, erro.detalhe)
+        dados = {'total': 0, 'estados': [], 'encomendas': []}
+
+    # Clientes ativos (com as moradas) para o modal "Criar encomenda".
+    try:
+        clientes_ativos = api('GET', '/clientes/ativos/', request)['clientes']
+    except ApiError as erro:
+        messages.error(request, erro.detalhe)
+        clientes_ativos = []
+
+    # Serviços ativos para a lista "Serviço" de cada trabalho.
+    try:
+        servicos_ativos = api('GET', '/servicos/', request, params={'ativos': '1'})['servicos']
+    except ApiError as erro:
+        messages.error(request, erro.detalhe)
+        servicos_ativos = []
+
+    # As moradas de cada cliente vão na própria opção da lista (data-moradas),
+    # para o JS as mostrar logo que o cliente é escolhido.
+    for cliente in clientes_ativos:
+        cliente['moradas_json'] = json.dumps(cliente.get('moradas') or [])
+
+    encomendas = dados['encomendas']
+    for encomenda in encomendas:
+        encomenda['prazo'] = _data_curta(encomenda['data_limite'])
+        encomenda['classe_estado'] = _classe_estado(encomenda['estado'])
+
     return render(
         request,
-        'laboratorio/dashboard/admin/encomendas.html'
+        'laboratorio/dashboard/admin/encomendas.html',
+        {
+            'encomendas': encomendas,
+            'total_encomendas': dados['total'],
+            'estados': dados['estados'],
+            'pesquisa': pesquisa,
+            'estado_atual': estado_atual,
+            'clientes_ativos': clientes_ativos,
+            'servicos_ativos': servicos_ativos,
+        }
     )
+
+
+# ==============================================================
+# CONFIGURAÇÕES (ADMIN) — SERVIÇOS E ETAPAS
+# ==============================================================
+
+def _id_do_post(post, campo):
+    valor = post.get(campo, '').strip()
+    return int(valor) if valor.isdigit() else None
+
+
+def _pedido_configuracoes(request, post):
+    """Faz na API a ação pedida pelo formulário. Devolve (mensagem, id do serviço a mostrar)."""
+    acao = post.get('acao')
+    id_servico = _id_do_post(post, 'id_servico')
+    id_etapa = _id_do_post(post, 'id_etapa')
+    administrativa = post.get('tipo_etapa') == 'administrativa'
+
+    if acao == 'criar_servico':
+        resposta = api('POST', '/servicos/criar/', request, json={
+            'descricao': post.get('descricao', ''),
+            'detalhe': post.get('detalhe', ''),
+        })
+        return 'Serviço criado com sucesso.', resposta.get('id')
+
+    if id_servico is None:
+        raise ApiError(400, 'Serviço inválido.')
+
+    if acao == 'editar_servico':
+        api('PATCH', f'/servicos/{id_servico}/editar/', request, json={
+            'descricao': post.get('descricao', ''),
+            'detalhe': post.get('detalhe', ''),
+            'ativo': post.get('ativo') == '1',
+        })
+        return 'Serviço alterado com sucesso.', id_servico
+
+    if acao == 'eliminar_servico':
+        api('DELETE', f'/servicos/{id_servico}/eliminar/', request)
+        return 'Serviço eliminado com sucesso.', None
+
+    if acao == 'criar_etapa':
+        api('POST', f'/servicos/{id_servico}/etapas/criar/', request, json={
+            'designacao': post.get('designacao', ''),
+            'e_administrativa': administrativa,
+        })
+        return 'Etapa adicionada.', id_servico
+
+    if id_etapa is None:
+        raise ApiError(400, 'Etapa inválida.')
+
+    if acao == 'editar_etapa':
+        api('PATCH', f'/etapas/{id_etapa}/editar/', request, json={
+            'designacao': post.get('designacao', ''),
+            'e_administrativa': administrativa,
+        })
+        return 'Etapa alterada.', id_servico
+
+    if acao == 'mover_etapa':
+        api('POST', f'/etapas/{id_etapa}/mover/', request,
+            json={'direcao': post.get('direcao')})
+        return None, id_servico
+
+    if acao == 'eliminar_etapa':
+        api('DELETE', f'/etapas/{id_etapa}/eliminar/', request)
+        return 'Etapa eliminada.', id_servico
+
+    raise ApiError(400, 'Ação desconhecida.')
+
+
+@requer_tipo(1)
+def configuracoes_admin(request):
+
+    if request.method == 'POST':
+        id_servico = _id_do_post(request.POST, 'id_servico')
+        try:
+            mensagem, id_servico = _pedido_configuracoes(request, request.POST)
+            if mensagem:
+                messages.success(request, mensagem)
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+
+        destino = reverse('configuracoes_admin')
+        if id_servico:
+            destino += '?' + urlencode({'servico': id_servico})
+        return redirect(destino)
+
+    try:
+        servicos = api('GET', '/servicos/', request)['servicos']
+    except ApiError as erro:
+        messages.error(request, erro.detalhe)
+        servicos = []
+
+    # Serviço aberto à direita: o do endereço (?servico=) ou o primeiro.
+    escolhido = request.GET.get('servico', '')
+    servico_atual = next(
+        (s for s in servicos if str(s['id']) == escolhido),
+        servicos[0] if servicos else None
+    )
+
+    return render(
+        request,
+        'laboratorio/dashboard/admin/configuracoes.html',
+        {
+            'servicos': servicos,
+            'servico_atual': servico_atual,
+        }
+    )
+
 
 @requer_tipo(2)
 def encomendas_colaborador(request):
@@ -334,6 +588,30 @@ def encomendas_colaborador(request):
 # UTILIZADORES (administrador)
 # ==============================================================
 
+def _converter_data(valor):
+    """A API envia as datas em texto; converte para o template as formatar."""
+    if not isinstance(valor, str):
+        return valor
+    return parse_datetime(valor) or parse_date(valor)
+
+
+def _moradas_do_post(request):
+    """Moradas do formulário de edição: [{'id': ..., 'morada': ...}].
+    Cada linha traz o id da morada existente (vazio se for nova)."""
+    ids = request.POST.getlist('morada_id[]')
+    textos = request.POST.getlist('morada[]')
+    moradas = []
+
+    for i, texto in enumerate(textos):
+        texto = texto.strip()
+        if texto:
+            moradas.append({
+                'id': ids[i].strip() if i < len(ids) and ids[i].strip() else None,
+                'morada': texto,
+            })
+
+    return moradas
+
 @requer_tipo(1)
 def utilizadores_admin(request):
 
@@ -343,10 +621,66 @@ def utilizadores_admin(request):
     erro_formulario = None
     abrir_modal = None
     dados_formulario = {}
+    moradas = []
+
+    editar_id = request.GET.get('editar', '')
+    editar_id = int(editar_id) if editar_id.isdigit() else None
+    erro_edicao = None
+    dados_edicao = None
+
+    # EDITAR UTILIZADOR
+
+    if request.method == 'POST' and request.POST.get('acao') == 'editar':
+
+        id_edicao = request.POST.get('id_utilizador', '')
+        tipo_atual = (
+            'colaboradores'
+            if request.POST.get('tipo_lista') == 'colaboradores'
+            else 'clientes'
+        )
+        pesquisa = request.POST.get('pesquisa', '').strip()
+
+        if not id_edicao.isdigit():
+            messages.error(request, 'Utilizador inválido.')
+            return redirect('utilizadores_admin')
+
+        id_edicao = int(id_edicao)
+        dados_edicao = request.POST
+
+        try:
+            api(
+                'PUT', f'/utilizadores/{id_edicao}/editar/', request,
+                json={
+                    'nome': request.POST.get('nome', ''),
+                    'email': request.POST.get('email', ''),
+                    'id_estado': request.POST.get('id_estado', ''),
+                    'telefone': request.POST.get('telefone', ''),
+                    'nif': request.POST.get('nif', ''),
+                    'cargo': request.POST.get('cargo', ''),
+                    'moradas': _moradas_do_post(request),
+                }
+            )
+
+            messages.success(request, 'Utilizador atualizado com sucesso.')
+
+            parametros = {'tipo': tipo_atual}
+            if pesquisa:
+                parametros['pesquisa'] = pesquisa
+            return redirect(f"{reverse('utilizadores_admin')}?{urlencode(parametros)}")
+
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            if erro.status == 404:
+                messages.error(request, erro.detalhe)
+                return redirect('utilizadores_admin')
+            # Erro de validação: volta a abrir o modal com o que foi escrito.
+            erro_edicao = erro.detalhe
+            editar_id = id_edicao
 
     # CRIAR UTILIZADOR
 
-    if request.method == 'POST':
+    if request.method == 'POST' and request.POST.get('acao') != 'editar':
 
         tipo = request.POST.get('tipo_utilizador', '').strip()
 
@@ -355,8 +689,13 @@ def utilizadores_admin(request):
             'email': request.POST.get('email', '').strip(),
             'telefone': request.POST.get('telefone', '').strip(),
             'nif': request.POST.get('nif', '').strip(),
-            'morada': request.POST.get('morada', '').strip(),
         }
+
+        moradas = [
+            morada.strip()
+            for morada in request.POST.getlist('morada[]')
+            if morada.strip()
+        ]
 
         if tipo not in ('cliente', 'colaborador'):
             messages.error(request, 'Tipo de utilizador inválido.')
@@ -368,7 +707,7 @@ def utilizadores_admin(request):
         try:
             resposta = api(
                 'POST', '/utilizadores/admin/', request,
-                json={'tipo': tipo, **dados_formulario}
+                json={'tipo': tipo, **dados_formulario, 'moradas': moradas}
             )
 
             messages.success(
@@ -404,10 +743,48 @@ def utilizadores_admin(request):
             return _sessao_invalida(request)
         messages.error(request, erro.detalhe)
 
+    # DETALHE DO UTILIZADOR A EDITAR (modal)
+
+    utilizador_edicao = None
+
+    if editar_id:
+        try:
+            utilizador_edicao = api(
+                'GET', f'/utilizadores/{editar_id}/detalhe/', request
+            )
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+
+    if utilizador_edicao:
+        utilizador_edicao['data_registo'] = _converter_data(
+            utilizador_edicao.get('data_registo')
+        )
+        utilizador_edicao['data_aprovacao'] = _converter_data(
+            utilizador_edicao.get('data_aprovacao')
+        )
+
+        # Depois de um erro, mostra o que a pessoa tinha escrito.
+        if dados_edicao is not None:
+            for campo in ('nome', 'email', 'telefone', 'nif', 'cargo'):
+                if campo in dados_edicao:
+                    utilizador_edicao[campo] = dados_edicao.get(campo, '')
+
+            if dados_edicao.get('id_estado', '').isdigit():
+                utilizador_edicao['id_estado'] = int(dados_edicao['id_estado'])
+
+            if utilizador_edicao['tipo'] == 'cliente':
+                utilizador_edicao['moradas'] = (
+                    _moradas_do_post(request) or [{'id': '', 'morada': ''}]
+                )
+
     return render(
         request,
         'laboratorio/dashboard/admin/utilizadores.html',
         {
+            'utilizador_edicao': utilizador_edicao,
+            'erro_edicao': erro_edicao,
             'tipo_atual': tipo_atual,
             'pesquisa': pesquisa,
             'utilizadores': painel['utilizadores'],
@@ -418,6 +795,7 @@ def utilizadores_admin(request):
             'erro_formulario': erro_formulario,
             'abrir_modal': abrir_modal,
             'dados_formulario': dados_formulario,
+            'moradas_cliente': moradas or [''],
         }
     )
 

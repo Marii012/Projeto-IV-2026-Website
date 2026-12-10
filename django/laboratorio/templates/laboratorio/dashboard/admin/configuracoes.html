@@ -1,0 +1,324 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block title %}Configurações | Administrador{% endblock %}
+
+{% block extra_css %}
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Playfair+Display:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/configuracoes.css' %}?v=1">
+{% endblock %}
+
+{% block content %}
+
+<div class="cfg-page">
+
+    <!-- Mensagens (sucesso ou erro devolvido pela API) -->
+    {% if messages %}
+        <div class="cfg-mensagens">
+            {% for message in messages %}
+                <div class="cfg-mensagem {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <!-- Cabeçalho e separador -->
+    <div class="cfg-topbar">
+        <nav class="cfg-tabs">
+            <span class="cfg-tab active">SERVIÇOS</span>
+        </nav>
+
+        <button type="button"
+                class="cfg-create-btn"
+                title="Criar serviço"
+                data-bs-toggle="modal"
+                data-bs-target="#modalCriarServico">
+            +CRIAR
+        </button>
+    </div>
+
+    {% if servicos %}
+
+    <div class="cfg-layout">
+
+        <!-- Lista de serviços -->
+        <aside class="cfg-lista">
+            <p class="cfg-lista-total">{{ servicos|length }} configurado{{ servicos|length|pluralize }}</p>
+
+            {% for servico in servicos %}
+                <a href="?servico={{ servico.id }}"
+                   class="cfg-servico-item {% if servico.id == servico_atual.id %}active{% endif %} {% if not servico.ativo %}inativo{% endif %}"
+                   {% if servico.id == servico_atual.id %}aria-current="page"{% endif %}>
+                    <span class="cfg-icone">{% include 'laboratorio/components/icone_dente.svg' %}</span>
+                    <span class="cfg-servico-texto">
+                        <strong>{{ servico.descricao }}</strong>
+                        <small>
+                            {{ servico.etapas|length }} etapa{{ servico.etapas|length|pluralize }}{% if not servico.ativo %} · inativo{% endif %}
+                        </small>
+                    </span>
+                    <span class="cfg-seta" aria-hidden="true">›</span>
+                </a>
+            {% endfor %}
+        </aside>
+
+        <!-- Detalhe do serviço escolhido -->
+        <section class="cfg-detalhe">
+
+            <header class="cfg-detalhe-topo">
+                <span class="cfg-icone cfg-icone-grande">{% include 'laboratorio/components/icone_dente.svg' %}</span>
+
+                <div class="cfg-detalhe-titulo">
+                    <h1>{{ servico_atual.descricao }}</h1>
+                    {% if servico_atual.detalhe %}<p>{{ servico_atual.detalhe }}</p>{% endif %}
+                    {% if not servico_atual.ativo %}<span class="cfg-badge inativo">Inativo</span>{% endif %}
+                </div>
+
+                <div class="cfg-detalhe-acoes">
+                    <button type="button"
+                            class="cfg-btn-icone"
+                            title="Editar serviço"
+                            aria-label="Editar serviço"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalEditarServico">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                    </button>
+
+                    <form method="POST" data-confirmar="Eliminar o serviço «{{ servico_atual.descricao }}» e todas as suas etapas?">
+                        {% csrf_token %}
+                        <input type="hidden" name="acao" value="eliminar_servico">
+                        <input type="hidden" name="id_servico" value="{{ servico_atual.id }}">
+                        <button type="submit" class="cfg-btn-icone perigo" title="Eliminar serviço" aria-label="Eliminar serviço">
+                            <i class="bi bi-trash3" aria-hidden="true"></i>
+                        </button>
+                    </form>
+                </div>
+            </header>
+
+            <div class="cfg-detalhe-corpo">
+
+                <p class="cfg-total-etapas">
+                    {{ servico_atual.etapas|length }} ETAPA{{ servico_atual.etapas|length|pluralize:"S" }}
+                </p>
+
+                {% if servico_atual.etapas %}
+                <ol class="cfg-etapas">
+                    {% for etapa in servico_atual.etapas %}
+                    <li class="cfg-etapa">
+
+                        <!-- Mudar a ordem -->
+                        <div class="cfg-ordem">
+                            <form method="POST">
+                                {% csrf_token %}
+                                <input type="hidden" name="acao" value="mover_etapa">
+                                <input type="hidden" name="id_servico" value="{{ servico_atual.id }}">
+                                <input type="hidden" name="id_etapa" value="{{ etapa.id }}">
+                                <input type="hidden" name="direcao" value="cima">
+                                <button type="submit" title="Subir" aria-label="Subir a etapa {{ etapa.designacao }}" {% if forloop.first %}disabled{% endif %}>
+                                    <svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 7l5-5 5 5"/></svg>
+                                </button>
+                            </form>
+                            <form method="POST">
+                                {% csrf_token %}
+                                <input type="hidden" name="acao" value="mover_etapa">
+                                <input type="hidden" name="id_servico" value="{{ servico_atual.id }}">
+                                <input type="hidden" name="id_etapa" value="{{ etapa.id }}">
+                                <input type="hidden" name="direcao" value="baixo">
+                                <button type="submit" title="Descer" aria-label="Descer a etapa {{ etapa.designacao }}" {% if forloop.last %}disabled{% endif %}>
+                                    <svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg>
+                                </button>
+                            </form>
+                        </div>
+
+                        <span class="cfg-numero">{{ forloop.counter }}</span>
+
+                        <!-- Ver -->
+                        <div class="cfg-etapa-ver">
+                            <span class="cfg-etapa-nome">{{ etapa.designacao }}</span>
+
+                            <span class="cfg-badge {% if etapa.e_administrativa %}administrativa{% else %}producao{% endif %}">
+                                {% if etapa.e_administrativa %}Administrativa{% else %}Produção{% endif %}
+                            </span>
+
+                            <button type="button" class="cfg-btn-linha cfg-editar-etapa" title="Editar etapa" aria-label="Editar a etapa {{ etapa.designacao }}">
+                                <i class="bi bi-pencil" aria-hidden="true"></i>
+                            </button>
+
+                            <form method="POST" data-confirmar="Eliminar a etapa «{{ etapa.designacao }}»?">
+                                {% csrf_token %}
+                                <input type="hidden" name="acao" value="eliminar_etapa">
+                                <input type="hidden" name="id_servico" value="{{ servico_atual.id }}">
+                                <input type="hidden" name="id_etapa" value="{{ etapa.id }}">
+                                <button type="submit" class="cfg-btn-linha" title="Eliminar etapa" aria-label="Eliminar a etapa {{ etapa.designacao }}">
+                                    <i class="bi bi-trash3" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Editar (aparece ao carregar no lápis) -->
+                        <form method="POST" class="cfg-etapa-editar" hidden>
+                            {% csrf_token %}
+                            <input type="hidden" name="acao" value="editar_etapa">
+                            <input type="hidden" name="id_servico" value="{{ servico_atual.id }}">
+                            <input type="hidden" name="id_etapa" value="{{ etapa.id }}">
+
+                            <input type="text" name="designacao" value="{{ etapa.designacao }}"
+                                   maxlength="100" required aria-label="Nome da etapa">
+
+                            <select name="tipo_etapa" aria-label="Tipo de etapa">
+                                <option value="producao" {% if not etapa.e_administrativa %}selected{% endif %}>Produção</option>
+                                <option value="administrativa" {% if etapa.e_administrativa %}selected{% endif %}>Administrativa</option>
+                            </select>
+
+                            <button type="submit" class="cfg-btn-guardar">GUARDAR</button>
+                            <button type="button" class="cfg-btn-cancelar cfg-cancelar-etapa">CANCELAR</button>
+                        </form>
+
+                    </li>
+                    {% endfor %}
+                </ol>
+                {% else %}
+                    <p class="cfg-vazio">Este serviço ainda não tem etapas. Adiciona a primeira abaixo.</p>
+                {% endif %}
+
+                <!-- Nova etapa -->
+                <form method="POST" class="cfg-nova-etapa">
+                    {% csrf_token %}
+                    <input type="hidden" name="acao" value="criar_etapa">
+                    <input type="hidden" name="id_servico" value="{{ servico_atual.id }}">
+
+                    <input type="text" name="designacao" placeholder="Nome da nova etapa"
+                           maxlength="100" required aria-label="Nome da nova etapa">
+
+                    <select name="tipo_etapa" aria-label="Tipo da nova etapa">
+                        <option value="producao">Produção</option>
+                        <option value="administrativa">Administrativa</option>
+                    </select>
+
+                    <button type="submit" class="cfg-btn-adicionar">
+                        <span aria-hidden="true">+</span> ADICIONAR ETAPA
+                    </button>
+                </form>
+
+            </div>
+        </section>
+
+    </div>
+
+    {% else %}
+
+        <div class="cfg-sem-servicos">
+            <span class="cfg-icone cfg-icone-grande">{% include 'laboratorio/components/icone_dente.svg' %}</span>
+            <p>Ainda não há serviços configurados.</p>
+            <button type="button" class="cfg-create-btn" data-bs-toggle="modal" data-bs-target="#modalCriarServico">
+                +CRIAR SERVIÇO
+            </button>
+        </div>
+
+    {% endif %}
+
+</div>
+
+
+<!-- ============ MODAL: CRIAR SERVIÇO ============ -->
+<div class="modal fade" id="modalCriarServico" tabindex="-1" aria-labelledby="tituloCriarServico" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" class="modal-content cfg-modal">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="criar_servico">
+
+            <div class="modal-header">
+                <div>
+                    <p class="cfg-modal-kicker">CONFIGURAÇÕES</p>
+                    <h5 class="modal-title" id="tituloCriarServico">Novo serviço</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+
+            <div class="modal-body">
+                <label class="cfg-campo">
+                    <span>Nome do serviço *</span>
+                    <input type="text" name="descricao" maxlength="80" required placeholder="Ex.: Prótese Fixa">
+                </label>
+                <label class="cfg-campo">
+                    <span>Descrição</span>
+                    <textarea name="detalhe" maxlength="255" rows="3" placeholder="Opcional"></textarea>
+                </label>
+                <p class="cfg-nota">Depois de criar, adiciona as etapas do serviço.</p>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="cfg-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
+                <button type="submit" class="cfg-create-btn">CRIAR</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+{% if servico_atual %}
+<!-- ============ MODAL: EDITAR SERVIÇO ============ -->
+<div class="modal fade" id="modalEditarServico" tabindex="-1" aria-labelledby="tituloEditarServico" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" class="modal-content cfg-modal">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="editar_servico">
+            <input type="hidden" name="id_servico" value="{{ servico_atual.id }}">
+
+            <div class="modal-header">
+                <div>
+                    <p class="cfg-modal-kicker">CONFIGURAÇÕES</p>
+                    <h5 class="modal-title" id="tituloEditarServico">Editar serviço</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+
+            <div class="modal-body">
+                <label class="cfg-campo">
+                    <span>Nome do serviço *</span>
+                    <input type="text" name="descricao" maxlength="80" required value="{{ servico_atual.descricao }}">
+                </label>
+                <label class="cfg-campo">
+                    <span>Descrição</span>
+                    <textarea name="detalhe" maxlength="255" rows="3">{{ servico_atual.detalhe|default:'' }}</textarea>
+                </label>
+                <label class="cfg-check">
+                    <input type="checkbox" name="ativo" value="1" {% if servico_atual.ativo %}checked{% endif %}>
+                    <span>Ativo (aparece na lista de serviços ao criar uma encomenda)</span>
+                </label>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="cfg-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
+                <button type="submit" class="cfg-create-btn">GUARDAR</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+
+<!-- ============ MODAL: CONFIRMAR ELIMINAÇÃO ============ -->
+<div class="modal fade" id="modalConfirmar" tabindex="-1" aria-labelledby="tituloConfirmar" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content cfg-modal">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tituloConfirmar">Confirmar</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+                <p id="textoConfirmar" class="cfg-confirmar-texto"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="cfg-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
+                <button type="button" class="cfg-btn-eliminar" id="botaoConfirmar">ELIMINAR</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'laboratorio/js/admin/configuracoes.js' %}?v=1"></script>
+{% endblock %}

@@ -16,6 +16,7 @@ urlpatterns = [
 
     path('dashboard/admin/utilizadores/', views.utilizadores_admin, name='utilizadores_admin'),
     path('dashboard/admin/encomendas/', views.encomendas_admin, name='encomendas_admin'),
+    path('dashboard/admin/configuracoes/', views.configuracoes_admin, name='configuracoes_admin'),
 
     path('dashboard/notificacoes/', views.notificacoes, name='notificacoes'),
     path('dashboard/notificacoes/ler_todas/', views.notificacoes_ler_todas, name='notificacoes_ler_todas'),

@@ -3,12 +3,13 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from api.permissions import ApenasAdministrador
+from api.permissions import AdministradorOuColaborador, ApenasAdministrador
 from api.basedados import (
     atualizar_cliente,
     eliminar_cliente,
     inserir_cliente,
     listar_clientes,
+    listar_clientes_ativos_com_moradas,
     obter_cliente,
     obter_utilizador,
 )
@@ -153,3 +154,10 @@ def eliminar(request, id):
     return Response({
         'mensagem': 'Cliente eliminado com sucesso.'
     }, status=200)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def ativos(request):
+    """Clientes com a conta ativa e as suas moradas (modal "Criar encomenda")."""
+    return Response({'clientes': listar_clientes_ativos_com_moradas()})

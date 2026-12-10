@@ -67,6 +67,32 @@ def listar_clientes():
         """)
         return cursor.fetchall()
 
+def listar_clientes_ativos_com_moradas():
+    """Clientes com a conta Ativa e as moradas da sua ficha, para o modal
+    "Criar encomenda": [{'id', 'nome', 'moradas': [{'id', 'morada'}]}]."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT c.id, c.nome, m.id, m.morada
+            FROM cliente c
+            JOIN utilizador u ON u.id = c.id_utilizador
+            JOIN estado e ON e.id = u.id_estado
+            LEFT JOIN morada m ON m.id_cliente = c.id
+            WHERE LOWER(e.descricao) = 'ativo'
+            ORDER BY c.nome, c.id, m.id
+        """)
+        linhas = cursor.fetchall()
+
+    clientes = {}
+    for id_cliente, nome, id_morada, morada in linhas:
+        cliente = clientes.setdefault(
+            id_cliente, {'id': id_cliente, 'nome': nome, 'moradas': []}
+        )
+        if id_morada is not None:
+            cliente['moradas'].append({'id': id_morada, 'morada': morada})
+
+    return list(clientes.values())
+
+
 def obter_cliente(id):
     with connection.cursor() as cursor:
         cursor.execute("""
@@ -163,6 +189,81 @@ def obter_encomenda(id):
             WHERE id = %s
         """, [id])
         return cursor.fetchone()
+
+
+def listar_encomendas_painel(pesquisa='', id_estado=None):
+    """Encomendas para a lista do site: referência, cliente, estado, tipos de
+    trabalho, nº de peças (pedidos de trabalho) e prazo. Filtra pelo texto
+    (cliente, tipo ou referência) e/ou por estado."""
+    padrao = f'%{pesquisa}%'
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT t.id, t.referencia, t.cliente, t.id_estado,
+                   t.estado, t.tipos, t.pecas, t.data_limite
+            FROM (
+                SELECT en.id,
+                       'ENC-' || LPAD(en.id::text, 3, '0') AS referencia,
+                       COALESCE(c.nome, en.cliente_nome_avulso, '') AS cliente,
+                       en.id_estado,
+                       es.descricao AS estado,
+                       COALESCE(
+                           STRING_AGG(DISTINCT tt.descricao, ', '), ''
+                       ) AS tipos,
+                       COUNT(pt.id) AS pecas,
+                       en.data_limite,
+                       en.data_criacao
+                FROM encomenda en
+                LEFT JOIN cliente c ON c.id = en.id_cliente
+                LEFT JOIN estado es ON es.id = en.id_estado
+                LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = en.id
+                LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+                GROUP BY en.id, c.nome, es.descricao
+            ) t
+            WHERE (%s IS NULL OR t.id_estado = %s)
+              AND (t.referencia ILIKE %s
+                   OR t.cliente ILIKE %s
+                   OR t.tipos ILIKE %s)
+            ORDER BY t.data_criacao DESC, t.id DESC
+        """, [id_estado, id_estado, padrao, padrao, padrao])
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': linha[0],
+            'referencia': linha[1],
+            'cliente': linha[2],
+            'id_estado': linha[3],
+            'estado': linha[4],
+            'tipos': linha[5],
+            'pecas': linha[6],
+            'data_limite': linha[7],
+        }
+        for linha in linhas
+    ]
+
+
+def contar_encomendas():
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT COUNT(*) FROM encomenda")
+        return cursor.fetchone()[0]
+
+
+def listar_estados_das_encomendas():
+    """Estados para o filtro da lista: só os que existem em encomendas (a tabela
+    estado também guarda os estados das contas) e sem os recusados."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT DISTINCT es.id, es.descricao
+            FROM encomenda en
+            JOIN estado es ON es.id = en.id_estado
+            WHERE LOWER(es.descricao) NOT LIKE 'recus%'
+            ORDER BY es.id
+        """)
+        return [
+            {'id': linha[0], 'descricao': linha[1]}
+            for linha in cursor.fetchall()
+        ]
 
 
 def inserir_encomenda(
@@ -1535,6 +1636,192 @@ def eliminar_tipo_trabalho(id):
 
 
 # ==============================================================
+# SERVIÇOS (página Configurações do admin)
+# Um serviço é um tipo_trabalho; as etapas são as linhas de etapa
+# desse tipo_trabalho, pela ordem do campo "ordem".
+# ==============================================================
+
+def listar_servicos_com_etapas(apenas_ativos=False):
+    """Serviços com as etapas ordenadas:
+    [{'id','descricao','detalhe','ativo','etapas':[{'id','designacao','ordem','e_administrativa'}]}]"""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT tt.id, tt.descricao, tt.detalhe, tt.ativo,
+                   e.id, e.designacao, e.ordem, e.e_administrativa
+            FROM tipo_trabalho tt
+            LEFT JOIN etapa e ON e.id_tipo_trabalho = tt.id
+            WHERE (%s = FALSE OR tt.ativo IS TRUE)
+            ORDER BY tt.id, e.ordem NULLS LAST, e.id
+        """, [apenas_ativos])
+        linhas = cursor.fetchall()
+
+    servicos = {}
+    for (id_servico, descricao, detalhe, ativo,
+         id_etapa, designacao, ordem, e_administrativa) in linhas:
+        servico = servicos.setdefault(id_servico, {
+            'id': id_servico,
+            'descricao': descricao,
+            'detalhe': detalhe,
+            'ativo': bool(ativo),
+            'etapas': [],
+        })
+        if id_etapa is not None:
+            servico['etapas'].append({
+                'id': id_etapa,
+                'designacao': designacao,
+                'ordem': ordem,
+                'e_administrativa': bool(e_administrativa),
+            })
+    return list(servicos.values())
+
+
+def _validar_servico(descricao, detalhe):
+    if not descricao:
+        raise ValueError("O nome do serviço é obrigatório.")
+    if len(descricao) > 80:
+        raise ValueError("O nome do serviço não pode ultrapassar 80 caracteres.")
+    if detalhe is not None and len(detalhe) > 255:
+        raise ValueError("A descrição não pode ultrapassar 255 caracteres.")
+
+
+def criar_servico(descricao, detalhe):
+    """Cria um serviço ativo e devolve o id."""
+    _validar_servico(descricao, detalhe)
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO tipo_trabalho (descricao, detalhe, ativo)
+            VALUES (%s, %s, TRUE)
+            RETURNING id
+        """, [descricao, detalhe])
+        return cursor.fetchone()[0]
+
+
+def editar_servico(id, descricao, detalhe, ativo):
+    """Altera o serviço. Devolve False se não existir."""
+    _validar_servico(descricao, detalhe)
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE tipo_trabalho
+            SET descricao = %s, detalhe = %s, ativo = %s
+            WHERE id = %s
+        """, [descricao, detalhe, ativo, id])
+        return cursor.rowcount > 0
+
+
+def eliminar_servico(id):
+    """Apaga o serviço e as suas etapas. Devolve False se não existir.
+    Se já tiver sido usado (trabalhos/execuções), a BD recusa (IntegrityError)."""
+    with connection.cursor() as cursor:
+        cursor.execute("DELETE FROM etapa WHERE id_tipo_trabalho = %s", [id])
+        cursor.execute("DELETE FROM tipo_trabalho WHERE id = %s", [id])
+        return cursor.rowcount > 0
+
+
+def _validar_etapa(designacao):
+    if not designacao:
+        raise ValueError("O nome da etapa é obrigatório.")
+    if len(designacao) > 100:
+        raise ValueError("O nome da etapa não pode ultrapassar 100 caracteres.")
+
+
+def _renumerar_etapas(cursor, id_tipo_trabalho):
+    """Volta a numerar as etapas do serviço 1, 2, 3... sem buracos.
+    Passa primeiro por números negativos para nunca haver duas etapas
+    com a mesma ordem a meio da operação."""
+    cursor.execute("""
+        UPDATE etapa e
+        SET ordem = -n.nova
+        FROM (
+            SELECT id, ROW_NUMBER() OVER (ORDER BY ordem NULLS LAST, id) AS nova
+            FROM etapa
+            WHERE id_tipo_trabalho = %s
+        ) n
+        WHERE e.id = n.id
+    """, [id_tipo_trabalho])
+    cursor.execute("""
+        UPDATE etapa SET ordem = -ordem
+        WHERE id_tipo_trabalho = %s AND ordem < 0
+    """, [id_tipo_trabalho])
+
+
+def adicionar_etapa_servico(id_tipo_trabalho, designacao, e_administrativa):
+    """Acrescenta uma etapa no fim do serviço e devolve o id.
+    Devolve None se o serviço não existir."""
+    _validar_etapa(designacao)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM tipo_trabalho WHERE id = %s", [id_tipo_trabalho])
+        if cursor.fetchone() is None:
+            return None
+        cursor.execute("""
+            INSERT INTO etapa (designacao, ordem, e_administrativa, id_tipo_trabalho)
+            VALUES (
+                %s,
+                (SELECT COALESCE(MAX(ordem), 0) + 1 FROM etapa WHERE id_tipo_trabalho = %s),
+                %s, %s
+            )
+            RETURNING id
+        """, [designacao, id_tipo_trabalho, e_administrativa, id_tipo_trabalho])
+        return cursor.fetchone()[0]
+
+
+def editar_etapa_servico(id, designacao, e_administrativa):
+    """Muda o nome e o tipo (administrativa/produção). Devolve False se não existir."""
+    _validar_etapa(designacao)
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE etapa
+            SET designacao = %s, e_administrativa = %s
+            WHERE id = %s
+        """, [designacao, e_administrativa, id])
+        return cursor.rowcount > 0
+
+
+def mover_etapa_servico(id, direcao):
+    """Troca a etapa com a anterior ('cima') ou a seguinte ('baixo').
+    Devolve False se a etapa não existir."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT id_tipo_trabalho FROM etapa WHERE id = %s", [id])
+        linha = cursor.fetchone()
+        if linha is None:
+            return False
+        id_tipo_trabalho = linha[0]
+        _renumerar_etapas(cursor, id_tipo_trabalho)
+
+        cursor.execute("SELECT ordem FROM etapa WHERE id = %s", [id])
+        ordem = cursor.fetchone()[0]
+        vizinha = ordem - 1 if direcao == 'cima' else ordem + 1
+
+        cursor.execute("""
+            SELECT id FROM etapa
+            WHERE id_tipo_trabalho = %s AND ordem = %s
+        """, [id_tipo_trabalho, vizinha])
+        outra = cursor.fetchone()
+        if outra is None:          # já é a primeira/última
+            return True
+
+        # Troca as duas posições (passando por um valor temporário).
+        cursor.execute("UPDATE etapa SET ordem = %s WHERE id = %s", [-ordem, id])
+        cursor.execute("UPDATE etapa SET ordem = %s WHERE id = %s", [ordem, outra[0]])
+        cursor.execute("UPDATE etapa SET ordem = %s WHERE id = %s", [vizinha, id])
+        return True
+
+
+def eliminar_etapa_servico(id):
+    """Apaga a etapa e renumera as restantes. Devolve False se não existir.
+    Se já tiver execuções, a BD recusa (IntegrityError)."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            DELETE FROM etapa WHERE id = %s
+            RETURNING id_tipo_trabalho
+        """, [id])
+        linha = cursor.fetchone()
+        if linha is None:
+            return False
+        _renumerar_etapas(cursor, linha[0])
+        return True
+
+
+# ==============================================================
 # TIPO_UTILIZADOR
 # ==============================================================
 
@@ -1739,6 +2026,9 @@ ESTADO_ATIVO = 12
 # Estados em que uma conta pode entrar na aplicação (Aprovado ou Ativo).
 ESTADOS_AUTORIZADOS = (ESTADO_APROVADO, ESTADO_ATIVO)
 
+# Estados visíveis na lista de utilizadores do administrador (descrição na tabela estado).
+ESTADOS_PAINEL = ('ativo', 'inativo')
+
 MAX_MORADAS = 4
 
 
@@ -1912,9 +2202,17 @@ def contar_utilizadores():
     with connection.cursor() as cursor:
         cursor.execute("""
             SELECT
-                (SELECT COUNT(*) FROM cliente),
-                (SELECT COUNT(*) FROM utilizador WHERE id_tipo_utilizador = 2)
-        """)
+                (SELECT COUNT(*)
+                 FROM cliente c
+                 JOIN utilizador u ON u.id = c.id_utilizador
+                 JOIN estado e ON e.id = u.id_estado
+                 WHERE LOWER(e.descricao) IN %s),
+                (SELECT COUNT(*)
+                 FROM utilizador u
+                 JOIN estado e ON e.id = u.id_estado
+                 WHERE u.id_tipo_utilizador = 2
+                   AND LOWER(e.descricao) IN %s)
+        """, [ESTADOS_PAINEL, ESTADOS_PAINEL])
         return cursor.fetchone()
 
 
@@ -1927,15 +2225,16 @@ def listar_clientes_painel(pesquisa):
                    COUNT(pt.id) AS total_trabalhos
             FROM cliente c
             JOIN utilizador u ON u.id = c.id_utilizador
-            LEFT JOIN estado e ON e.id = u.id_estado
+            JOIN estado e ON e.id = u.id_estado
             LEFT JOIN encomenda enc ON enc.id_cliente = c.id
             LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = enc.id
-            WHERE c.nome ILIKE %s
-               OR c.nif ILIKE %s
-               OR u.email ILIKE %s
+            WHERE LOWER(e.descricao) IN %s
+              AND (c.nome ILIKE %s
+                   OR c.nif ILIKE %s
+                   OR u.email ILIKE %s)
             GROUP BY u.id, c.nome, u.email, c.nif, e.descricao
             ORDER BY c.nome
-        """, [padrao, padrao, padrao])
+        """, [ESTADOS_PAINEL, padrao, padrao, padrao])
         linhas = cursor.fetchall()
 
     return [
@@ -1958,11 +2257,12 @@ def listar_colaboradores_painel(pesquisa):
         cursor.execute("""
             SELECT u.id, u.nome, u.email, e.descricao
             FROM utilizador u
-            LEFT JOIN estado e ON e.id = u.id_estado
+            JOIN estado e ON e.id = u.id_estado
             WHERE u.id_tipo_utilizador = 2
+              AND LOWER(e.descricao) IN %s
               AND (u.nome ILIKE %s OR u.email ILIKE %s)
             ORDER BY u.nome
-        """, [padrao, padrao])
+        """, [ESTADOS_PAINEL, padrao, padrao])
         linhas = cursor.fetchall()
 
     return [
@@ -1974,6 +2274,234 @@ def listar_colaboradores_painel(pesquisa):
         }
         for linha in linhas
     ]
+
+
+# ==============================================================
+# EDIÇÃO DE UTILIZADORES (administrador)
+# ==============================================================
+
+def listar_estados_painel():
+    """Estados que o administrador pode escolher (Ativo / Inativo)."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, descricao
+            FROM estado
+            WHERE LOWER(descricao) IN %s
+            ORDER BY descricao
+        """, [ESTADOS_PAINEL])
+        return [{'id': l[0], 'descricao': l[1]} for l in cursor.fetchall()]
+
+
+def nif_existe_outro(nif, id_cliente):
+    """True se o NIF já pertence a um cliente diferente de id_cliente."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT 1 FROM cliente WHERE nif = %s AND id <> %s LIMIT 1",
+            [nif, id_cliente]
+        )
+        return cursor.fetchone() is not None
+
+
+def obter_utilizador_detalhe(id_utilizador):
+    """Toda a informação de um cliente ou colaborador, para o modal de edição.
+    Devolve None se não existir ou se for administrador."""
+    utilizador = obter_utilizador(id_utilizador)
+
+    if utilizador is None or utilizador[6] not in (TIPO_COLABORADOR, TIPO_CLIENTE):
+        return None
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT descricao FROM estado WHERE id = %s", [utilizador[7]])
+        linha = cursor.fetchone()
+
+    detalhe = {
+        'id': utilizador[0],
+        'tipo': 'cliente' if utilizador[6] == TIPO_CLIENTE else 'colaborador',
+        'id_tipo_utilizador': utilizador[6],
+        'nome': utilizador[1],
+        'email': utilizador[2],
+        'cargo': utilizador[4],
+        'data_registo': utilizador[5],
+        'id_estado': utilizador[7],
+        'estado': linha[0] if linha else None,
+        'estados': listar_estados_painel(),
+    }
+
+    if utilizador[6] == TIPO_CLIENTE:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT id, nif, telefone, data_aprovacao
+                FROM cliente
+                WHERE id_utilizador = %s
+            """, [id_utilizador])
+            cliente = cursor.fetchone()
+
+            id_cliente = cliente[0] if cliente else None
+            moradas = []
+            total_trabalhos = 0
+
+            if id_cliente is not None:
+                cursor.execute("""
+                    SELECT id, morada
+                    FROM morada
+                    WHERE id_cliente = %s
+                    ORDER BY id
+                """, [id_cliente])
+                moradas = [{'id': m[0], 'morada': m[1]} for m in cursor.fetchall()]
+
+                cursor.execute("""
+                    SELECT COUNT(pt.id)
+                    FROM encomenda enc
+                    JOIN pedido_trabalho pt ON pt.id_encomenda = enc.id
+                    WHERE enc.id_cliente = %s
+                """, [id_cliente])
+                total_trabalhos = cursor.fetchone()[0]
+
+        detalhe.update({
+            'id_cliente': id_cliente,
+            'nif': cliente[1] if cliente else '',
+            'telefone': cliente[2] if cliente else '',
+            'data_aprovacao': cliente[3] if cliente else None,
+            'moradas': moradas,
+            'total_trabalhos': total_trabalhos,
+        })
+
+    return detalhe
+
+
+def _validar_moradas_edicao(moradas, ids_existentes):
+    """Devolve [(id_ou_None, texto)] validado. Cada morada pode trazer o id de
+    uma morada já existente (é atualizada) ou não (é criada)."""
+    if not isinstance(moradas, list):
+        raise ValueError('As moradas têm de ser enviadas como lista.')
+
+    limpas = []
+    vistos = set()
+
+    for m in moradas:
+        if isinstance(m, dict):
+            id_morada, texto = m.get('id'), limpar(m.get('morada'))
+        else:
+            id_morada, texto = None, limpar(m)
+
+        if not texto:
+            continue
+
+        if id_morada in (None, ''):
+            id_morada = None
+        else:
+            try:
+                id_morada = int(id_morada)
+            except (TypeError, ValueError):
+                raise ValueError('Morada inválida.')
+            if id_morada not in ids_existentes or id_morada in vistos:
+                raise ValueError('Morada inválida.')
+            vistos.add(id_morada)
+
+        limpas.append((id_morada, texto))
+
+    if not limpas:
+        raise ValueError('Indica pelo menos uma morada.')
+    if len(limpas) > MAX_MORADAS:
+        raise ValueError(f'Não podes indicar mais de {MAX_MORADAS} moradas.')
+    if any(len(t) > 255 for _, t in limpas):
+        raise ValueError('Cada morada não pode ultrapassar 255 caracteres.')
+
+    return limpas
+
+
+def atualizar_utilizador_admin(id_utilizador, nome, email, id_estado,
+                               telefone='', nif='', moradas=None, cargo=None):
+    """O administrador edita um cliente ou colaborador (a palavra-passe não muda).
+    Devolve False se o utilizador não existir. Levanta ValueError com a mensagem a mostrar."""
+    detalhe = obter_utilizador_detalhe(id_utilizador)
+
+    if detalhe is None:
+        return False
+
+    nome = limpar(nome)
+    email = limpar(email)
+
+    validar_nome(nome)
+    validar_email(email)
+
+    existente = obter_utilizador_por_email(email)
+    if existente is not None and existente[0] != id_utilizador:
+        raise ValueError('Este email já está associado a outro utilizador.')
+
+    try:
+        id_estado = int(id_estado)
+    except (TypeError, ValueError):
+        raise ValueError('Estado inválido.')
+
+    permitidos = {e['id'] for e in detalhe['estados']} | {detalhe['id_estado']}
+    if id_estado not in permitidos:
+        raise ValueError('Estado inválido.')
+
+    eh_cliente = detalhe['tipo'] == 'cliente'
+    cargo_final = detalhe['cargo']
+
+    if eh_cliente:
+        if detalhe['id_cliente'] is None:
+            raise ValueError('Este utilizador não tem ficha de cliente associada.')
+
+        telefone = limpar(telefone)
+        nif = limpar(nif)
+
+        validar_telefone(telefone)
+        validar_nif(nif)
+
+        if nif_existe_outro(nif, detalhe['id_cliente']):
+            raise ValueError('Já existe um cliente registado com este NIF.')
+
+        moradas = _validar_moradas_edicao(
+            moradas, {m['id'] for m in detalhe['moradas']}
+        )
+    else:
+        cargo_final = limpar(cargo) or None
+        if cargo_final is not None and len(cargo_final) > 60:
+            raise ValueError('O cargo não pode ultrapassar 60 caracteres.')
+
+    try:
+        # Tudo ou nada: se algo falhar, nada fica alterado.
+        with transaction.atomic():
+            atualizar_utilizador(
+                id_utilizador, nome, email, None, cargo_final,
+                detalhe['id_tipo_utilizador'], id_estado
+            )
+
+            if eh_cliente:
+                id_cliente = detalhe['id_cliente']
+
+                atualizar_cliente(
+                    id_cliente, nome, nif, telefone,
+                    detalhe['data_aprovacao'], id_utilizador
+                )
+
+                manter = {i for i, _ in moradas if i is not None}
+
+                for m in detalhe['moradas']:
+                    if m['id'] in manter:
+                        continue
+                    try:
+                        with transaction.atomic():
+                            eliminar_morada(m['id'])
+                    except IntegrityError:
+                        raise ValueError(
+                            'Não é possível remover a morada "' + m['morada'] +
+                            '" porque já está associada a encomendas.'
+                        )
+
+                # O nome da clínica das moradas acompanha o nome do cliente.
+                for id_morada, texto in moradas:
+                    if id_morada is None:
+                        inserir_morada(nome, texto, id_cliente)
+                    else:
+                        atualizar_morada(id_morada, nome, texto, id_cliente)
+    except IntegrityError:
+        raise ValueError('Já existe um utilizador com estes dados.')
+
+    return True
 
 
 # ==============================================================
@@ -2024,7 +2552,8 @@ def _password_temporaria():
     return ''.join(secrets.choice(alfabeto) for _ in range(12))
 
 
-def criar_utilizador_admin(tipo, nome, email, telefone='', nif='', morada=''):
+def criar_utilizador_admin(tipo, nome, email, telefone='', nif='', morada='',
+                           moradas=None):
     """O administrador cria um cliente ou um colaborador já ativo.
     Devolve (id_utilizador, palavra-passe temporária).
     Levanta ValueError com a mensagem a mostrar."""
@@ -2042,7 +2571,8 @@ def criar_utilizador_admin(tipo, nome, email, telefone='', nif='', morada=''):
     if tipo == 'cliente':
         telefone = limpar(telefone)
         nif = limpar(nif)
-        moradas = validar_moradas([morada])
+        # Aceita uma lista de moradas (até MAX_MORADAS); 'morada' mantém-se por compatibilidade.
+        moradas = validar_moradas(moradas if moradas is not None else [morada])
 
         validar_telefone(telefone)
         validar_nif(nif)
@@ -2070,7 +2600,8 @@ def criar_utilizador_admin(tipo, nome, email, telefone='', nif='', morada=''):
                 id_cliente = inserir_cliente(
                     nome, nif, telefone, timezone.now(), id_utilizador
                 )
-                inserir_morada(nome, moradas[0], id_cliente)
+                for morada_cliente in moradas:
+                    inserir_morada(nome, morada_cliente, id_cliente)
     except IntegrityError:
         raise ValueError('Já existe um utilizador com estes dados.')
 
