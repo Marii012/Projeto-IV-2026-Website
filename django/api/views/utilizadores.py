@@ -1,3 +1,4 @@
+from django.db import DatabaseError, transaction
 from django.http import Http404
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -6,15 +7,19 @@ from rest_framework.response import Response
 from api.permissions import ApenasAdministrador
 from api.basedados import (
     atualizar_utilizador,
+    atualizar_utilizador_admin,
     contar_utilizadores,
     criar_utilizador_admin,
+    decidir_conta,
     eliminar_utilizador,
     inserir_utilizador,
     limpar,
     listar_clientes_painel,
     listar_colaboradores_painel,
+    listar_contas_pendentes,
     listar_utilizadores,
     obter_utilizador,
+    obter_utilizador_detalhe,
     obter_utilizador_por_email,
 )
 
@@ -211,6 +216,7 @@ def criar_admin(request):
             telefone=dados.get('telefone'),
             nif=dados.get('nif'),
             morada=dados.get('morada'),
+            moradas=dados.get('moradas'),
         )
     except ValueError as erro:
         return Response({'erro': str(erro)}, status=400)
@@ -220,3 +226,74 @@ def criar_admin(request):
         'id': id_utilizador,
         'password_temporaria': password
     }, status=201)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def detalhe_admin(request, id):
+    """Toda a informação de um cliente ou colaborador (modal de edição)."""
+    detalhe = obter_utilizador_detalhe(id)
+
+    if detalhe is None:
+        return Response({'erro': 'Utilizador não encontrado.'}, status=404)
+
+    return Response(detalhe)
+
+
+@api_view(['PUT'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def editar_admin(request, id):
+    """O administrador edita um cliente ou colaborador (nome, email, estado,
+    e ainda telefone, NIF e moradas no caso dos clientes, ou cargo nos colaboradores)."""
+    dados = request.data
+
+    try:
+        encontrado = atualizar_utilizador_admin(
+            id,
+            nome=dados.get('nome'),
+            email=dados.get('email'),
+            id_estado=dados.get('id_estado'),
+            telefone=dados.get('telefone'),
+            nif=dados.get('nif'),
+            moradas=dados.get('moradas'),
+            cargo=dados.get('cargo'),
+        )
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+
+    if not encontrado:
+        return Response({'erro': 'Utilizador não encontrado.'}, status=404)
+
+    return Response({'mensagem': 'Utilizador atualizado com sucesso.'})
+
+# ==============================================================
+# CONTAS À ESPERA DE APROVAÇÃO (página Pedidos do admin)
+# ==============================================================
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def pendentes(request):
+    """Contas de clientes e colaboradores no estado Pendente."""
+    return Response({'contas': listar_contas_pendentes()})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, ApenasAdministrador])
+def decidir(request, id):
+    """Aprova ({"aprovar": true}) ou recusa ({"aprovar": false}) uma conta."""
+    aprovar = request.data.get('aprovar')
+    if not isinstance(aprovar, bool):
+        return Response({'erro': 'Indica se a conta é aprovada (true/false).'}, status=400)
+
+    try:
+        with transaction.atomic():
+            existe = decidir_conta(id, request.user.id, aprovar)
+    except DatabaseError as erro:
+        return Response({'erro': str(erro).split('\n')[0]}, status=400)
+
+    if not existe:
+        return Response({'erro': 'Conta não encontrada ou já decidida.'}, status=404)
+
+    return Response({
+        'mensagem': 'Conta aprovada.' if aprovar else 'Conta não autorizada.'
+    })

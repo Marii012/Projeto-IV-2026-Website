@@ -9,6 +9,11 @@
 
 <div class="conta-wrapper">
 
+    <a href="/dashboard/colaborador/" class="btn-voltar-dashboard">
+        <i class="bi bi-arrow-left"></i>
+        Voltar para a dashboard
+    </a>
+
     <!-- CARTÃO PRINCIPAL DO PERFIL -->
     <div class="perfil-card">
 
@@ -166,18 +171,37 @@
                             PALAVRA-PASSE ATUAL
                         </label>
 
-                        <a href="#" class="link-esqueceu">
+                        <button
+                            type="button"
+                            class="link-esqueceu"
+                            data-recuperar-password
+                        >
                             Esqueceu a palavra-passe?
-                        </a>
+                        </button>
                     </div>
 
-                    <input
-                        type="password"
-                        id="password_atual_email"
-                        name="password_atual"
-                        placeholder="Introduza a palavra-passe atual para confirmar"
-                        required
-                    >
+                    <div class="password-input-wrapper">
+                        <input
+                            type="password"
+                            id="password_atual_email"
+                            name="password_atual"
+                            placeholder="Introduza a palavra-passe atual para confirmar"
+                            required
+                        >
+                        <button
+                            type="button"
+                            class="password-toggle"
+                            data-password-toggle
+                            aria-label="Mostrar palavra-passe"
+                            aria-pressed="false"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                                <path class="password-toggle-slash" d="m4 4 16 16"></path>
+                            </svg>
+                        </button>
+                    </div>
 
                 </div>
 
@@ -205,6 +229,7 @@
 </div>
 
 
+
 <!-- MODAL 2: ALTERAR PALAVRA-PASSE -->
 <div class="modal-overlay" id="modalPassword" aria-hidden="true">
 
@@ -224,98 +249,158 @@
                 </h2>
             </div>
 
-            <button
-                type="button"
-                class="btn-fechar-modal"
-                data-close
-                aria-label="Fechar"
-            >
+            <button type="button" class="btn-fechar-modal" data-close aria-label="Fechar">
                 &times;
             </button>
 
         </div>
 
-        <form method="post" action="" class="modal-form">
+        <!-- VISTA 1: ALTERAR PALAVRA-PASSE -->
+        <div id="vistaAlterarPassword">
 
-            {% csrf_token %}
+            <form method="post" action="" class="modal-form">
+                {% csrf_token %}
+                <input type="hidden" name="acao" value="alterar_password">
 
-            <input type="hidden" name="acao" value="alterar_password">
+                <div class="modal-body">
 
-            <div class="modal-body">
-
-                <div class="campo-grupo">
-
-                    <label for="password_nova">
-                        NOVA PALAVRA-PASSE
-                    </label>
-
-                    <input
-                        type="password"
-                        id="password_nova"
-                        name="password_nova"
-                        required
-                    >
-
-                </div>
-
-                <div class="campo-grupo">
-
-                    <label for="password_confirmar">
-                        CONFIRMAR NOVA PALAVRA-PASSE
-                    </label>
-
-                    <input
-                        type="password"
-                        id="password_confirmar"
-                        name="password_confirmar"
-                        required
-                    >
-
-                </div>
-
-                <hr class="modal-divisor">
-
-                <div class="campo-grupo">
-
-                    <div class="label-linha">
-                        <label for="password_atual">
-                            PALAVRA-PASSE ATUAL
-                        </label>
-
-                        <a href="#" class="link-esqueceu">
-                            Esqueceu a palavra-passe?
-                        </a>
+                    <div class="campo-grupo">
+                        <label for="password_nova">NOVA PALAVRA-PASSE</label>
+                        <div class="password-input-wrapper">
+                            <input type="password" id="password_nova" name="password_nova" required>
+                            <button
+                                type="button"
+                                class="password-toggle"
+                                data-password-toggle
+                                aria-label="Mostrar palavra-passe"
+                                aria-pressed="false"
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                    <path class="password-toggle-slash" d="m4 4 16 16"></path>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
 
-                    <input
-                        type="password"
-                        id="password_atual"
-                        name="password_atual"
-                        placeholder="Introduza a palavra-passe atual para confirmar"
-                        required
-                    >
+                    <div class="campo-grupo">
+                        <label for="password_confirmar">CONFIRMAR NOVA PALAVRA-PASSE</label>
+                        <div class="password-input-wrapper">
+                            <input
+                                type="password"
+                                id="password_confirmar"
+                                name="password_confirmar"
+                                required
+                            >
+                            <button
+                                type="button"
+                                class="password-toggle"
+                                data-password-toggle
+                                aria-label="Mostrar palavra-passe"
+                                aria-pressed="false"
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                    <path class="password-toggle-slash" d="m4 4 16 16"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <hr class="modal-divisor">
+                    
+                    <div class="campo-grupo">
+                        <div class="label-linha">
+                            <label for="password_atual">PALAVRA-PASSE ATUAL</label>
+                    
+                            <button
+                                type="button"
+                                class="link-esqueceu"
+                                id="btnRecuperarPassword"
+                                data-recuperar-password
+                            >
+                                Esqueceu a palavra-passe?
+                            </button>
+                        </div>
+                    
+                        <div class="password-input-wrapper">
+                            <input
+                                type="password"
+                                id="password_atual"
+                                name="password_atual"
+                                placeholder="Introduza a palavra-passe atual para confirmar"
+                                required
+                            >
+                            <button
+                                type="button"
+                                class="password-toggle"
+                                data-password-toggle
+                                aria-label="Mostrar palavra-passe"
+                                aria-pressed="false"
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                    <path class="password-toggle-slash" d="m4 4 16 16"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
 
                 </div>
 
-            </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-cancelar" data-close>CANCELAR</button>
+                    <button type="submit" class="btn-confirmar">CONFIRMAR ALTERAÇÃO</button>
+                </div>
 
-            <div class="modal-footer">
+            </form>
 
-                <button
-                    type="button"
-                    class="btn-cancelar"
-                    data-close
-                >
-                    CANCELAR
-                </button>
+        </div>
 
-                <button type="submit" class="btn-confirmar">
-                    CONFIRMAR ALTERAÇÃO
-                </button>
+        <!-- VISTA 2: RECUPERAR PALAVRA-PASSE -->
+        <div id="vistaRecuperarPassword" hidden>
 
-            </div>
+            <form method="post" action="" class="modal-form">
+                {% csrf_token %}
+                <input type="hidden" name="acao" value="recuperar_password">
 
-        </form>
+                <div class="modal-body">
+
+                    <p class="modal-texto-recuperacao">
+                        Introduza o e-mail associado à sua conta para receber
+                        as instruções de recuperação.
+                    </p>
+
+                    <div class="campo-grupo">
+                        <label for="email_recuperacao">E-MAIL</label>
+
+                        <input
+                            type="email"
+                            id="email_recuperacao"
+                            name="email"
+                            value="{{ request.session.utilizador_email }}"
+                            required
+                        >
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button
+                        type="button"
+                        class="btn-cancelar"
+                        id="btnVoltarAlterarPasswordFooter"
+                    >
+                        VOLTAR
+                    </button>
+                    <button type="submit" class="btn-confirmar">ENVIAR INSTRUÇÕES</button>
+                </div>
+
+            </form>
+
+        </div>
 
     </div>
 </div>
