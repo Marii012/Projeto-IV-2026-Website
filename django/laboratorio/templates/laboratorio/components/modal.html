@@ -1,571 +1,448 @@
-{% load static %}
-<!-- Modal Criar Encomenda -->
-<div class="modal-backdrop-encomenda" id="modalCriarEncomenda" aria-hidden="true">
+<!-- ==========================================================
+     MODAL CRIAR ENCOMENDA (3 passos)
+     ========================================================== -->
+<div class="modal fade"
+     id="modalNovaEncomenda"
+     tabindex="-1"
+     aria-labelledby="tituloCriarEncomenda"
+     aria-hidden="true"
+     data-bs-backdrop="static">
 
-    <div class="modal-box-encomenda" role="dialog" aria-modal="true" aria-labelledby="tituloModalEncomenda">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable enc-modal-dialog">
 
-        <!-- Cabeçalho -->
-        <div class="modal-header-encomenda">
-            <div>
-                <span class="modal-kicker">Criar encomenda</span>
-                <h2 class="modal-title-encomenda" id="tituloModalEncomenda">Paciente</h2>
-            </div>
--
-            <button type="button" class="modal-close-btn" id="btnFecharModalX" aria-label="Fechar">
-                &times;
-            </button>
-        </div>
+        <form class="modal-content enc-modal"
+              id="formCriarEncomenda"
+              method="POST"
+              action="{% url 'encomendas_admin' %}"
+              enctype="multipart/form-data"
+              novalidate>
 
-        <!-- Indicador de passos -->
-        <div class="modal-steps">
-            <div class="modal-step-bar active" data-step-bar="1"></div>
-            <div class="modal-step-bar" data-step-bar="2"></div>
-            <div class="modal-step-bar" data-step-bar="3"></div>
-        </div>
-
-        <form id="formCriarEncomenda" method="post" enctype="multipart/form-data">
             {% csrf_token %}
+            <input type="hidden" name="acao" value="criar">
 
-            <div class="modal-body-encomenda">
+            <div class="modal-header">
+                <div>
+                    <p class="enc-modal-kicker">CRIAR ENCOMENDA</p>
+                    <h5 class="modal-title" id="tituloCriarEncomenda">Paciente</h5>
+                </div>
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Fechar"></button>
+            </div>
+
+            <div class="enc-passos" aria-hidden="true">
+                <span class="enc-passo-barra ativo" data-passo="1"></span>
+                <span class="enc-passo-barra" data-passo="2"></span>
+                <span class="enc-passo-barra" data-passo="3"></span>
+            </div>
+
+            <div class="modal-body">
+
+                <p class="enc-modal-erro" id="erroCriarEncomenda" role="alert" hidden></p>
 
                 <!-- PASSO 1: PACIENTE -->
-                <div class="passo-encomenda" data-step="1">
+                <section class="enc-passo" data-passo="1" data-titulo="Paciente">
 
-                    <!-- Cliente -->
-                    <div class="campo-grupo">
-                        <label class="campo-label" for="id_cliente">Cliente</label>
+                    <div class="enc-form-group">
+                        <label for="encCliente">CLIENTE</label>
+                        <select id="encCliente" name="id_cliente" required>
+                            <option value="">Seleccionar cliente...</option>
+                            <option value="avulso">Cliente não registado</option>
 
-                        <div class="campo-select-wrapper">
-                            <select class="campo-select" id="id_cliente" name="cliente">
-                                <option value="">Selecionar cliente...</option>
-                                <option value="1">João Silva</option>
-                                <option value="2">Maria Santos</option>
-                                <option value="3">Ana Costa</option>
-                                <option value="nao_registado">Cliente não registado</option>
-                            </select>
-
-                            <i class="bi bi-chevron-down campo-select-arrow" aria-hidden="true"></i>
-                        </div>
+                            {% for cliente in clientes_ativos %}
+                                <option value="{{ cliente.id }}"
+                                        data-moradas="{{ cliente.moradas_json }}">
+                                    {{ cliente.nome }}
+                                </option>
+                            {% endfor %}
+                        </select>
                     </div>
 
-                    <!-- Morada -->
-                    <div class="campo-grupo">
-                        <label class="campo-label" for="id_morada">Morada</label>
-
-                        <div class="campo-select-wrapper">
-                            <select class="campo-select" id="id_morada" name="morada" disabled>
-                                <option value="">Selecione primeiro um cliente</option>
-                            </select>
-
-                            <i class="bi bi-chevron-down campo-select-arrow" aria-hidden="true"></i>
-                        </div>
+                    <div class="enc-form-group" id="encGrupoClienteNome" hidden>
+                        <label for="encClienteNome">NOME DO CLIENTE</label>
+                        <input type="text"
+                               id="encClienteNome"
+                               name="cliente_nome_avulso"
+                               maxlength="120"
+                               placeholder="Nome do cliente ou da clínica"
+                               autocomplete="off"
+                               required
+                               disabled>
                     </div>
 
-                    <!-- Médico -->
-                    <div class="campo-grupo">
-                        <label class="campo-label" for="id_medico">Médico</label>
+                    <div class="enc-form-group">
+                        <label for="encMorada" id="encMoradaLabel">MORADA</label>
 
-                        <input
-                            type="text"
-                            class="campo-input"
-                            id="id_medico"
-                            name="medico"
-                            placeholder="Nome do médico"
-                            maxlength="100"
-                        >
+                        <select id="encMorada" name="morada" required disabled>
+                            <option value="">Seleccione primeiro um cliente</option>
+                        </select>
+
+                        <input type="text"
+                               id="encMoradaTexto"
+                               name="morada_avulsa"
+                               maxlength="255"
+                               placeholder="Morada completa"
+                               autocomplete="off"
+                               required
+                               disabled
+                               hidden>
                     </div>
 
-                    <!-- Nome do paciente -->
-                    <div class="campo-grupo">
-                        <label class="campo-label" for="id_paciente">Nome do paciente</label>
-
-                        <input
-                            type="text"
-                            class="campo-input"
-                            id="id_paciente"
-                            name="nome_paciente"
-                            placeholder="Nome completo"
-                            maxlength="150"
-                        >
+                    <div class="enc-form-group">
+                        <label for="encMedico">MÉDICO</label>
+                        <input type="text"
+                               id="encMedico"
+                               name="medico_nome"
+                               maxlength="120"
+                               placeholder="Nome do médico"
+                               autocomplete="off"
+                               required>
                     </div>
 
-                    <!-- Sexo e Idade -->
-                    <div class="linha-sexo-idade">
+                    <div class="enc-form-group">
+                        <label for="encPaciente">NOME DO PACIENTE</label>
+                        <input type="text"
+                               id="encPaciente"
+                               name="paciente_identificador"
+                               maxlength="60"
+                               placeholder="Nome completo"
+                               autocomplete="off"
+                               required>
+                    </div>
 
-                        <div class="campo-grupo sem-margem">
-                            <span class="campo-label">Sexo</span>
+                    <div class="enc-form-linha">
 
-                            <input type="hidden" name="sexo" id="id_sexo">
+                        <fieldset class="enc-form-group enc-sexo">
+                            <legend>SEXO</legend>
 
-                            <div class="sexo-opcoes">
-                                <button type="button" class="sexo-btn" data-sexo="MASCULINO">
-                                    Masculino
-                                </button>
+                            <div class="enc-sexo-opcoes">
+                                <label class="enc-sexo-btn">
+                                    <input type="radio" name="paciente_sexo" value="M" required>
+                                    <span>MASCULINO</span>
+                                </label>
 
-                                <button type="button" class="sexo-btn" data-sexo="FEMININO">
-                                    Feminino
-                                </button>
+                                <label class="enc-sexo-btn">
+                                    <input type="radio" name="paciente_sexo" value="F">
+                                    <span>FEMININO</span>
+                                </label>
 
-                                <button type="button" class="sexo-btn" data-sexo="OUTRO">
-                                    Outro
-                                </button>
+                                <label class="enc-sexo-btn">
+                                    <input type="radio" name="paciente_sexo" value="O">
+                                    <span>OUTRO</span>
+                                </label>
                             </div>
-                        </div>
+                        </fieldset>
 
-                        <div class="campo-grupo sem-margem">
-                            <label class="campo-label" for="id_idade">Idade</label>
-
-                            <input
-                                type="number"
-                                class="campo-input"
-                                id="id_idade"
-                                name="idade"
-                                min="0"
-                                max="130"
-                                placeholder="Ex: 42"
-                                oninput="if (this.value.length > 3) this.value = this.value.slice(0, 3);"
-                            >
+                        <div class="enc-form-group">
+                            <label for="encIdade">IDADE</label>
+                            <input type="number"
+                                   id="encIdade"
+                                   name="paciente_idade"
+                                   min="0"
+                                   max="130"
+                                   step="1"
+                                   inputmode="numeric"
+                                   placeholder="Ex: 42"
+                                   required>
                         </div>
 
                     </div>
 
-                </div>
-                <!-- FIM DO PASSO 1 -->
-
+                </section>
 
                 <!-- PASSO 2: TRABALHOS -->
-                <div class="passo-encomenda passo-oculto" data-step="2">
+                <section class="enc-passo enc-passo-largo"
+                         data-passo="2"
+                         data-titulo="Trabalhos"
+                         hidden>
 
-                    <span class="secao-trabalhos-titulo">Trabalhos da encomenda</span>
+                    <p class="enc-seccao-titulo">TRABALHOS DA ENCOMENDA</p>
 
-                    <div id="listaTrabalhos">
+                    <div class="enc-trabalhos" id="encTrabalhos"></div>
 
-                        <!-- Trabalho 1 -->
-                        <div class="trabalho-card" data-trabalho-index="1">
-
-                            <div class="trabalho-card-header">
-                                <h3 class="trabalho-card-titulo">Trabalho 1</h3>
-
-                                <button
-                                    type="button"
-                                    class="btn-remover-trabalho passo-oculto"
-                                    aria-label="Remover trabalho"
-                                >
-                                    &times;
-                                </button>
-                            </div>
-
-                            <div class="trabalho-card-body">
-
-                               <!-- Serviços -->
-                                <div class="campo-grupo">
-                                    <span class="campo-label">Serviço(s)</span>
-                                
-                                    <input
-                                        type="hidden"
-                                        name="trabalho_1_servicos"
-                                        class="input-servicos-trabalho"
-                                    >
-                                
-                                    <div class="dropdown-servicos">
-                                        <button
-                                            type="button"
-                                            class="dropdown-servicos-btn"
-                                            aria-expanded="false"
-                                        >
-                                            <span>Selecionar serviços</span>
-                                            <i class="bi bi-chevron-down"></i>
-                                        </button>
-
-                                        <div class="dropdown-servicos-lista">
-                                
-                                            <label>
-                                                <input type="checkbox" value="Prótese Fixa">
-                                                Prótese Fixa
-                                            </label>
-                                
-                                            <label>
-                                                <input type="checkbox" value="Prótese Removível">
-                                                Prótese Removível
-                                            </label>
-                                
-                                            <label>
-                                                <input type="checkbox" value="Implantologia">
-                                                Implantologia
-                                            </label>
-                                
-                                            <label>
-                                                <input type="checkbox" value="CAD/CAM Digital">
-                                                CAD/CAM Digital
-                                            </label>
-                                
-                                            <label>
-                                                <input type="checkbox" value="Ortodontia">
-                                                Ortodontia
-                                            </label>
-                                
-                                            <label>
-                                                <input type="checkbox" value="Estética Avançada">
-                                                Estética Avançada
-                                            </label>
-                                
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Natureza e Origem -->
-                                <div class="linha-dupla">
-
-                                    <div class="campo-grupo">
-                                        <span class="campo-label">Natureza</span>
-
-                                        <input
-                                            type="hidden"
-                                            name="trabalho_1_natureza"
-                                            class="input-natureza-trabalho"
-                                        >
-
-                                        <div class="escolha-dupla">
-                                            <button type="button" class="escolha-btn" data-grupo="natureza" data-valor="FISICO">Físico</button>
-                                            <button type="button" class="escolha-btn" data-grupo="natureza" data-valor="DIGITAL">Digital</button>
-                                        </div>
-                                    </div>
-
-                                    <div class="campo-grupo">
-                                        <span class="campo-label">Origem do material</span>
-
-                                        <input
-                                            type="hidden"
-                                            name="trabalho_1_origem"
-                                            class="input-origem-trabalho"
-                                        >
-
-                                        <div class="escolha-dupla">
-                                            <button type="button" class="escolha-btn" data-grupo="origem" data-valor="LABORATORIO">Laboratório</button>
-                                            <button type="button" class="escolha-btn" data-grupo="origem" data-valor="CLINICA">Clínica</button>
-                                        </div>
-                                    </div>
-
-                                </div>
-
-                                <!-- Campos adicionais para material enviado pela clínica -->
-                                <div class="linha-tripla campos-material-clinica passo-oculto">
-
-                                    <div class="campo-grupo">
-                                        <label class="campo-label" for="trabalho_1_material_clinica_desc">Descrição do material</label>
-                                        <input
-                                            type="text"
-                                            class="campo-input input-material-clinica"
-                                            id="trabalho_1_material_clinica_desc"
-                                            name="trabalho_1_material_clinica_desc"
-                                            data-campo-material="descricao"
-                                            placeholder="Descrição do material"
-                                        >
-                                    </div>
-
-                                    <div class="campo-grupo">
-                                        <label class="campo-label" for="trabalho_1_material_clinica_qtd">Quantidade</label>
-                                        <input
-                                            type="number"
-                                            class="campo-input input-material-clinica"
-                                            id="trabalho_1_material_clinica_qtd"
-                                            name="trabalho_1_material_clinica_qtd"
-                                            data-campo-material="quantidade"
-                                            min="1"
-                                            placeholder="Quantidade"
-                                        >
-                                    </div>
-
-                                    <div class="campo-grupo">
-                                        <label class="campo-label" for="trabalho_1_material_clinica_obs">Observações</label>
-                                        <input
-                                            type="text"
-                                            class="campo-input input-material-clinica"
-                                            id="trabalho_1_material_clinica_obs"
-                                            name="trabalho_1_material_clinica_obs"
-                                            data-campo-material="observacoes"
-                                            placeholder="Observações"
-                                        >
-                                    </div>
-
-                                </div>
-
-                                <!-- Cor e Próxima consulta -->
-                                <div class="linha-dupla">
-
-                                    <div class="campo-grupo">
-                                        <label class="campo-label" for="trabalho_1_cor">Cor da peça</label>
-
-                                        <div class="dropdown-cor">
-                                            <select class="campo-cor-real" id="trabalho_1_cor" name="trabalho_1_cor">
-                                                <option value="">Seleccionar cor...</option>
-                                                <option value="A1">A1</option>
-                                                <option value="A2">A2</option>
-                                                <option value="A3">A3</option>
-                                                <option value="A3.5">A3.5</option>
-                                                <option value="A4">A4</option>
-                                                <option value="B1">B1</option>
-                                                <option value="B2">B2</option>
-                                                <option value="B3">B3</option>
-                                                <option value="B4">B4</option>
-                                                <option value="C1">C1</option>
-                                                <option value="C2">C2</option>
-                                                <option value="C3">C3</option>
-                                                <option value="C4">C4</option>
-                                                <option value="D2">D2</option>
-                                                <option value="D3">D3</option>
-                                                <option value="D4">D4</option>
-                                                <option value="BL1">BL1</option>
-                                                <option value="BL2">BL2</option>
-                                                <option value="BL3">BL3</option>
-                                                <option value="BL4">BL4</option>
-                                            </select>
-                                            <button type="button" class="dropdown-cor-btn" aria-expanded="false">
-                                                <span>Seleccionar cor...</span>
-                                                <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                                            </button>
-                                            <div class="dropdown-cor-lista">
-                                                <button type="button" data-cor="">Seleccionar cor...</button>
-                                                <button type="button" data-cor="A1">A1</button>
-                                                <button type="button" data-cor="A2">A2</button>
-                                                <button type="button" data-cor="A3">A3</button>
-                                                <button type="button" data-cor="A3.5">A3.5</button>
-                                                <button type="button" data-cor="A4">A4</button>
-                                                <button type="button" data-cor="B1">B1</button>
-                                                <button type="button" data-cor="B2">B2</button>
-                                                <button type="button" data-cor="B3">B3</button>
-                                                <button type="button" data-cor="B4">B4</button>
-                                                <button type="button" data-cor="C1">C1</button>
-                                                <button type="button" data-cor="C2">C2</button>
-                                                <button type="button" data-cor="C3">C3</button>
-                                                <button type="button" data-cor="C4">C4</button>
-                                                <button type="button" data-cor="D2">D2</button>
-                                                <button type="button" data-cor="D3">D3</button>
-                                                <button type="button" data-cor="D4">D4</button>
-                                                <button type="button" data-cor="BL1">BL1</button>
-                                                <button type="button" data-cor="BL2">BL2</button>
-                                                <button type="button" data-cor="BL3">BL3</button>
-                                                <button type="button" data-cor="BL4">BL4</button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="campo-grupo">
-                                        <label class="campo-label" for="trabalho_1_consulta">Próxima consulta</label>
-
-                                        <input
-                                            type="date"
-                                            class="campo-input"
-                                            id="trabalho_1_consulta"
-                                            name="trabalho_1_proxima_consulta"
-                                            min=""
-                                        >
-                                    </div>
-
-                                </div>
-
-                                <!-- Material físico enviado -->
-                                <div class="linha-dupla campos-material-fisico passo-oculto">
-
-                                    <div class="campo-grupo">
-                                        <label class="campo-label" for="trabalho_1_material_fisico">Material físico a enviar</label>
-                                        <div class="campo-select-wrapper">
-                                            <select
-                                                class="campo-select select-material-fisico"
-                                                id="trabalho_1_material_fisico"
-                                                name="trabalho_1_material_fisico"
-                                            >
-                                                <option value="">Selecionar material...</option>
-                                                <option value="IMPRESSAO">Impressão</option>
-                                                <option value="MODELO_GESSO">Modelo em gesso</option>
-                                                <option value="MODELO_DIGITAL_IMPRESSO">Modelo digital impresso</option>
-                                                <option value="ARTICULADOR">Articulador</option>
-                                                <option value="REGISTO_MORDIDA">Registo de mordida</option>
-                                                <option value="PROTESE_REPARACAO">Prótese para reparação</option>
-                                                <option value="OUTRO">Outro</option>
-                                            </select>
-                                            <i class="bi bi-chevron-down campo-select-arrow" aria-hidden="true"></i>
-                                        </div>
-                                    </div>
-
-                                    <div class="campo-grupo">
-                                        <label class="campo-label" for="trabalho_1_material_fisico_descricao">Descrição</label>
-                                        <input
-                                            type="text"
-                                            class="campo-input input-material-fisico"
-                                            id="trabalho_1_material_fisico_descricao"
-                                            name="trabalho_1_material_fisico_descricao"
-                                            placeholder="Descreva o material"
-                                        >
-                                    </div>
-
-                                </div>
-
-                                <!-- Ficheiros STL/ZIP e Fotografias -->
-                                <div class="linha-anexos">
-
-                                    <div class="campo-grupo sem-margem">
-                                        <span class="campo-label">Ficheiros STL e ZIP</span>
-
-                                        <label class="btn-anexo" for="trabalho_1_stl_zip">
-                                            <i class="bi bi-paperclip"></i>
-                                            Anexar ficheiros
-                                        </label>
-
-                                        <input
-                                            type="file"
-                                            class="input-anexo"
-                                            id="trabalho_1_stl_zip"
-                                            name="trabalho_1_stl_zip"
-                                            accept=".stl,.zip"
-                                            multiple
-                                        >
-                                        <div class="anexo-preview" aria-live="polite"></div>
-                                    </div>
-
-                                    <div class="campo-grupo sem-margem">
-                                        <span class="campo-label">Fotografias</span>
-
-                                        <label class="btn-anexo" for="trabalho_1_fotografias">
-                                            <i class="bi bi-camera"></i>
-                                            Anexar fotografias
-                                        </label>
-
-                                        <input
-                                            type="file"
-                                            class="input-anexo"
-                                            id="trabalho_1_fotografias"
-                                            name="trabalho_1_fotografias"
-                                            accept=".jpg,.jpeg,.png"
-                                            multiple
-                                        >
-                                        <div class="anexo-preview" aria-live="polite"></div>
-                                    </div>
-
-                                </div>
-
-                                <!-- Dentes -->
-                                <div class="campo-grupo sem-margem">
-
-                                    <span class="campo-label">Dentes</span>
-
-                                    <p class="dentes-ajuda">
-                                        Seleccione os dentes sobre os quais incide este trabalho.
-                                    </p>
-
-                                    <input
-                                        type="hidden"
-                                        name="trabalho_1_dentes"
-                                        class="input-dentes-trabalho"
-                                    >
-                                    
-                                    <!-- Odontograma anatómico -->
-                                    <div class="selecao-odontograma">
-                                    
-                                        <!-- Arcada superior -->
-                                        <div class="dentes-arcada">
-                                            <span class="arcada-label">Superior</span>
-                                    
-                                            <div class="dentes-grelha">
-                                                <button type="button" class="dente-btn" data-dente="18">18</button>
-                                                <button type="button" class="dente-btn" data-dente="17">17</button>
-                                                <button type="button" class="dente-btn" data-dente="16">16</button>
-                                                <button type="button" class="dente-btn" data-dente="15">15</button>
-                                                <button type="button" class="dente-btn" data-dente="14">14</button>
-                                                <button type="button" class="dente-btn" data-dente="13">13</button>
-                                                <button type="button" class="dente-btn" data-dente="12">12</button>
-                                                <button type="button" class="dente-btn" data-dente="11">11</button>
-                                                <button type="button" class="dente-btn" data-dente="21">21</button>
-                                                <button type="button" class="dente-btn" data-dente="22">22</button>
-                                                <button type="button" class="dente-btn" data-dente="23">23</button>
-                                                <button type="button" class="dente-btn" data-dente="24">24</button>
-                                                <button type="button" class="dente-btn" data-dente="25">25</button>
-                                                <button type="button" class="dente-btn" data-dente="26">26</button>
-                                                <button type="button" class="dente-btn" data-dente="27">27</button>
-                                                <button type="button" class="dente-btn" data-dente="28">28</button>
-                                            </div>
-                                        </div>
-                                    
-                                        <!-- Imagem do odontograma -->
-                                        <div class="imagem-odontograma">
-                                            <img
-                                                src="{% static 'laboratorio/img/odontograma-anatomico.svg' %}"
-                                                alt="Odontograma anatómico"
-                                            >
-                                        </div>
-                                    
-                                        <!-- Arcada inferior -->
-                                        <div class="dentes-arcada sem-margem">
-                                            <span class="arcada-label">Inferior</span>
-                                    
-                                            <div class="dentes-grelha">
-                                                <button type="button" class="dente-btn" data-dente="48">48</button>
-                                                <button type="button" class="dente-btn" data-dente="47">47</button>
-                                                <button type="button" class="dente-btn" data-dente="46">46</button>
-                                                <button type="button" class="dente-btn" data-dente="45">45</button>
-                                                <button type="button" class="dente-btn" data-dente="44">44</button>
-                                                <button type="button" class="dente-btn" data-dente="43">43</button>
-                                                <button type="button" class="dente-btn" data-dente="42">42</button>
-                                                <button type="button" class="dente-btn" data-dente="41">41</button>
-                                                <button type="button" class="dente-btn" data-dente="31">31</button>
-                                                <button type="button" class="dente-btn" data-dente="32">32</button>
-                                                <button type="button" class="dente-btn" data-dente="33">33</button>
-                                                <button type="button" class="dente-btn" data-dente="34">34</button>
-                                                <button type="button" class="dente-btn" data-dente="35">35</button>
-                                                <button type="button" class="dente-btn" data-dente="36">36</button>
-                                                <button type="button" class="dente-btn" data-dente="37">37</button>
-                                                <button type="button" class="dente-btn" data-dente="38">38</button>
-                                            </div>
-                                        </div>
-                                    
-                                    </div>
-
-                                </div>
-
-                            </div>
-                        </div>
-
-                    </div>
-
-                    <!-- Adicionar trabalho -->
-                    <div class="adicionar-trabalho-container">
-                        <button type="button" class="btn-adicionar-trabalho" id="btnAdicionarTrabalho">
-                            + Adicionar trabalho
+                    <div class="enc-adicionar-wrap">
+                        <button type="button"
+                                class="enc-btn-adicionar"
+                                id="encAdicionarTrabalho">
+                            + ADICIONAR TRABALHO
                         </button>
                     </div>
 
-                </div>
-                <!-- FIM DO PASSO 2 -->
+                </section>
 
+                <!-- PASSO 3: CONFIRMAR -->
+                <section class="enc-passo enc-passo-largo"
+                         data-passo="3"
+                         data-titulo="Confirmar"
+                         hidden>
 
-                <!-- PASSO 3: CONFIRMAÇÃO -->
-                <div class="passo-encomenda passo-oculto" data-step="3">
-                    <div class="resumo-encomenda">
-                        <section class="resumo-encomenda-cabecalho">
-                            <span class="resumo-kicker">Encomenda</span>
-                            <h3 id="resumoCliente"></h3>
-                            <p id="resumoPaciente"></p>
-                            <p id="resumoDadosPaciente" class="resumo-texto-secundario"></p>
-                        </section>
+                    <div class="enc-resumo-lista" id="encResumo"></div>
 
-                        <div id="resumoTrabalhos" class="resumo-lista-trabalhos"></div>
-                    </div>
-                </div>
+                </section>
 
             </div>
 
-            <!-- Rodapé -->
-            <div class="modal-footer-encomenda">
-                <button type="button" class="btn-voltar-modal" id="btnVoltarModal" hidden>
-                    &larr; Voltar
+            <div class="modal-footer enc-modal-footer">
+
+                <button type="button"
+                        class="enc-btn-cancelar"
+                        data-bs-dismiss="modal"
+                        id="encCancelar">
+                    CANCELAR
                 </button>
 
-                <button type="button" class="btn-seguinte-modal" id="btnSeguinteModal">
-                    Seguinte &rarr;
+                <button type="button"
+                        class="enc-btn-anterior"
+                        id="encAnterior"
+                        hidden>
+                    &larr; VOLTAR
                 </button>
+
+                <button type="button"
+                        class="enc-btn-seguinte"
+                        id="encSeguinte"
+                        disabled>
+                    SEGUINTE &rarr;
+                </button>
+
             </div>
 
         </form>
 
     </div>
+
 </div>
+
+
+<!-- ==========================================================
+     MODELO DE UM CARTÃO DE TRABALHO
+     ========================================================== -->
+<template id="tplTrabalho">
+
+    <article class="enc-trabalho" data-trabalho="__N__">
+
+        <header class="enc-trabalho-topo">
+            <h3 class="enc-trabalho-titulo">Trabalho __N__</h3>
+
+            <button type="button"
+                    class="enc-trabalho-remover"
+                    aria-label="Remover trabalho">
+                REMOVER
+            </button>
+        </header>
+
+        <div class="enc-trabalho-corpo">
+
+            <div class="enc-form-group">
+                <select name="trabalho___N___servico" aria-label="Serviço">
+                    <option value="">Serviços — Selecionar</option>
+
+                    {% for servico in servicos_ativos %}
+                        <option value="{{ servico.id }}">{{ servico.descricao }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="enc-form-linha">
+
+                <fieldset class="enc-form-group enc-escolha">
+                    <legend>NATUREZA</legend>
+
+                    <div class="enc-opcoes enc-opcoes-2">
+                        <label class="enc-opcao-btn">
+                            <input type="radio"
+                                   name="trabalho___N___natureza"
+                                   value="fisico"
+                                   required>
+                            <span>FÍSICO</span>
+                        </label>
+
+                        <label class="enc-opcao-btn">
+                            <input type="radio"
+                                   name="trabalho___N___natureza"
+                                   value="digital">
+                            <span>DIGITAL</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="enc-form-group enc-escolha">
+                    <legend>ORIGEM DO MATERIAL</legend>
+
+                    <div class="enc-opcoes enc-opcoes-2">
+                        <label class="enc-opcao-btn">
+                            <input type="radio"
+                                   name="trabalho___N___origem"
+                                   value="laboratorio"
+                                   required>
+                            <span>LABORATÓRIO</span>
+                        </label>
+
+                        <label class="enc-opcao-btn">
+                            <input type="radio"
+                                   name="trabalho___N___origem"
+                                   value="clinica">
+                            <span>CLÍNICA</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+            </div>
+
+            <!-- FÍSICO -->
+            <div class="enc-bloco-natureza" data-natureza="fisico" hidden>
+
+                <div class="enc-form-group">
+                    <label for="trabalho___N___material">MATERIAL FÍSICO</label>
+
+                    <input type="text"
+                           id="trabalho___N___material"
+                           name="trabalho___N___material"
+                           maxlength="255"
+                           placeholder="Ex.: impressão, modelo em gesso, registo de mordida..."
+                           autocomplete="off"
+                           required
+                           disabled>
+                </div>
+
+                <div class="enc-form-group">
+                    <span class="enc-label">FICHEIROS</span>
+
+                    <label class="enc-anexo-btn">
+                        <input type="file"
+                               name="trabalho___N___ficheiros"
+                               multiple
+                               disabled>
+                        <span>ANEXAR FICHEIROS</span>
+                    </label>
+
+                    <ul class="enc-anexo-lista"></ul>
+                </div>
+
+                <div class="enc-form-group">
+                    <label for="trabalho___N___descricao">DESCRIÇÃO</label>
+
+                    <textarea id="trabalho___N___descricao"
+                              name="trabalho___N___descricao"
+                              rows="3"
+                              maxlength="1000"
+                              placeholder="Descreva o material enviado"
+                              disabled></textarea>
+                </div>
+
+            </div>
+
+            <!-- DIGITAL -->
+            <div class="enc-bloco-natureza" data-natureza="digital" hidden>
+
+                <div class="enc-form-linha">
+
+                    <div class="enc-form-group">
+                        <span class="enc-label">FICHEIROS STL E ZIP</span>
+
+                        <label class="enc-anexo-btn">
+                            <input type="file"
+                                   name="trabalho___N___stl_zip"
+                                   accept=".stl,.zip"
+                                   multiple
+                                   disabled>
+                            <span>ANEXAR FICHEIROS</span>
+                        </label>
+
+                        <ul class="enc-anexo-lista"></ul>
+                    </div>
+
+                    <div class="enc-form-group">
+                        <span class="enc-label">FOTOGRAFIAS</span>
+
+                        <label class="enc-anexo-btn">
+                            <input type="file"
+                                   name="trabalho___N___fotografias"
+                                   accept="image/*"
+                                   multiple
+                                   disabled>
+                            <span>ANEXAR FOTOGRAFIAS</span>
+                        </label>
+
+                        <ul class="enc-anexo-lista"></ul>
+                    </div>
+
+                </div>
+
+                <p class="enc-ajuda">
+                    Anexe pelo menos um ficheiro STL/ZIP ou uma fotografia.
+                </p>
+
+            </div>
+
+            <!-- COR E PRÓXIMA CONSULTA -->
+            <div class="enc-form-linha">
+
+                <div class="enc-form-group">
+                    <label for="trabalho___N___cor">COR DA PEÇA</label>
+
+                    <select id="trabalho___N___cor"
+                            name="trabalho___N___cor">
+
+                        <option value="">Seleccionar cor...</option>
+                        <option value="A1">A1</option>
+                        <option value="A2">A2</option>
+                        <option value="A3">A3</option>
+                        <option value="A3.5">A3.5</option>
+                        <option value="A4">A4</option>
+                        <option value="B1">B1</option>
+                        <option value="B2">B2</option>
+                        <option value="B3">B3</option>
+                        <option value="B4">B4</option>
+                        <option value="C1">C1</option>
+                        <option value="C2">C2</option>
+                        <option value="C3">C3</option>
+                        <option value="C4">C4</option>
+                        <option value="D2">D2</option>
+                        <option value="D3">D3</option>
+                        <option value="D4">D4</option>
+                        <option value="BL1">BL1</option>
+                        <option value="BL2">BL2</option>
+                        <option value="BL3">BL3</option>
+                        <option value="BL4">BL4</option>
+
+                    </select>
+                </div>
+
+                <div class="enc-form-group">
+                    <label for="trabalho___N___consulta">PRÓXIMA CONSULTA</label>
+
+                    <input type="date"
+                           id="trabalho___N___consulta"
+                           name="trabalho___N___proxima_consulta"
+                           class="enc-data">
+                </div>
+
+            </div>
+
+            <!-- DENTES -->
+            <div class="enc-form-group enc-dentes">
+
+                <span class="enc-label">DENTES</span>
+
+                <p class="enc-dentes-ajuda">
+                    Seleccione os dentes sobre os quais incide este trabalho.
+                </p>
+
+                <input type="hidden"
+                       name="trabalho___N___dentes"
+                       class="enc-dentes-valor">
+
+                <div class="enc-odontograma">
+                    {% include 'laboratorio/components/odontograma_dentes.svg' %}
+                </div>
+
+            </div>
+
+        </div>
+
+    </article>
+
+</template>
