@@ -270,6 +270,9 @@
 .det-trabalho-estado.recusada  { color: #D64545; background: #FDF1F1; border-color: #F2B9B9; }
 
 .det-trabalho h3 { margin: 0 0 4px; font-size: 1.08rem; font-weight: 600; }
+.det-trabalho-link { color: inherit; text-decoration: none; }
+.det-trabalho { transition: border-color 0.15s, box-shadow 0.15s; }
+.det-trabalho:hover { border-color: #C9A84C; box-shadow: 0 4px 14px rgba(26, 20, 16, 0.08); }
 .det-trabalho-cabeca p { margin: 0; color: #8C8175; font-size: 0.92rem; }
 
 /* Passos do trabalho */
@@ -367,6 +370,15 @@
 .det-check strong { color: #C9A84C; font-family: 'Courier New', Courier, monospace; font-size: 0.78rem; font-weight: 400; letter-spacing: 0.1em; margin-right: 6px; }
 .det-nota { margin: 0; color: #8C8175; font-size: 0.88rem; }
 .det-btn-confirmar:disabled { opacity: 0.6; }
+
+/* "Tem a certeza disso?" */
+.det-confirmacao { padding: 26px 26px 24px; text-align: center; }
+.det-confirmacao[hidden],
+.det-modal-pedido .modal-body[hidden],
+.det-modal-pedido .modal-footer[hidden] { display: none !important; }
+.det-confirmacao-titulo { margin: 0 0 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.3rem; }
+.det-confirmacao-texto { margin: 0 0 22px; color: #5C5248; font-size: 0.92rem; }
+.det-confirmacao-botoes { display: flex; justify-content: center; gap: 10px; }
 
 /* Ecrãs pequenos */
 @media (max-width: 900px) {

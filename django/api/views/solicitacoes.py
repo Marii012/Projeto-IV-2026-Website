@@ -13,6 +13,7 @@ from api.basedados import (
     listar_pedidos_solicitacoes,
     listar_trabalhos_da_encomenda,
     obter_encomenda_detalhe,
+    obter_fase_encomenda,
     obter_id_cliente_por_utilizador,
     opcoes_solicitacao,
     solicitacao_pendente,
@@ -113,6 +114,17 @@ def criar(request):
         and encomenda['id_cliente'] != obter_id_cliente_por_utilizador(request.user.id)
     ):
         return Response({'erro': 'Encomenda não encontrada.'}, status=404)
+
+    # Reabertura: só quando a encomenda já está concluída (fase Entrega).
+    tipos = opcoes_solicitacao()
+    if (
+        'reabertura' in tipos
+        and request.data.get('id_tipo_solicitacao') == tipos['reabertura']['id_tipo']
+        and obter_fase_encomenda(id_encomenda) != 'entrega'
+    ):
+        return Response({
+            'erro': 'Só é possível pedir a reabertura de uma encomenda concluída (fase Entrega).'
+        }, status=400)
 
     trabalhos = request.data.get('trabalhos', [])
     ids_da_encomenda = {t['id'] for t in listar_trabalhos_da_encomenda(id_encomenda)}

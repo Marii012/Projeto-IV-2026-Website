@@ -221,6 +221,23 @@ SQL_FASE_ENCOMENDA = """
 """
 
 
+def obter_fase_encomenda(id_encomenda):
+    """Fase atual da encomenda ('avaliacao', 'producao', 'entrega' ou
+    'recusada'), calculada como na lista e no detalhe. None se não existir."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT """ + SQL_FASE_ENCOMENDA + """
+            FROM encomenda en
+            LEFT JOIN estado es ON es.id = en.id_estado
+            LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = en.id
+            LEFT JOIN estado ept ON ept.id = pt.id_estado
+            WHERE en.id = %s
+            GROUP BY en.id, es.descricao
+        """, [id_encomenda])
+        linha = cursor.fetchone()
+    return linha[0] if linha else None
+
+
 def listar_encomendas_painel(pesquisa='', fase=None):
     """Encomendas para a lista do site: referência, cliente, fase (Avaliação,
     Em produção ou Entrega), tipos de trabalho, nº de peças e prazo.
@@ -3077,3 +3094,189 @@ def obter_encomenda_detalhe(id_encomenda):
         'criado_por': linha[20],
         'aceite_por': linha[21],
     }
+
+# ==============================================================
+# DETALHE DE UM TRABALHO (página universal do trabalho)
+# ==============================================================
+
+def obter_trabalho_detalhe(id_trabalho):
+    """Um trabalho com os dados da encomenda, as etapas do serviço (com a
+    última execução de cada uma), as notas e os ficheiros. None se não existir."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT pt.id, pt.id_encomenda,
+                   'ENC-' || LPAD(pt.id_encomenda::text, 3, '0'),
+                   (SELECT COUNT(*) FROM pedido_trabalho o
+                     WHERE o.id_encomenda = pt.id_encomenda AND o.id <= pt.id),
+                   pt.id_tipo_trabalho, tt.descricao,
+                   pt.id_estado, es.descricao,
+                   pt.e_digital, pt.material_da_clinica,
+                   COALESCE(m.nome, pt.material_desc),
+                   pt.cor, pt.dentes, pt.data_proxima_consulta,
+                   en.id_cliente, en.data_aceitacao, en.data_limite,
+                   en.medico_nome, p.identificador, ee.descricao
+            FROM pedido_trabalho pt
+            JOIN encomenda en ON en.id = pt.id_encomenda
+            LEFT JOIN estado ee ON ee.id = en.id_estado
+            LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+            LEFT JOIN estado es ON es.id = pt.id_estado
+            LEFT JOIN material m ON m.id = pt.id_material
+            LEFT JOIN paciente p ON p.id = en.id_paciente
+            WHERE pt.id = %s
+        """, [id_trabalho])
+        linha = cursor.fetchone()
+        if linha is None:
+            return None
+
+        trabalho = {
+            'id': linha[0],
+            'id_encomenda': linha[1],
+            'referencia_encomenda': linha[2],
+            'numero': linha[3],
+            'id_tipo_trabalho': linha[4],
+            'tipo_trabalho': linha[5],
+            'id_estado': linha[6],
+            'estado': linha[7],
+            'e_digital': linha[8],
+            'material_da_clinica': linha[9],
+            'material': linha[10],
+            'cor': linha[11],
+            'dentes': linha[12],
+            'data_proxima_consulta': linha[13],
+            'id_cliente': linha[14],
+            'encomenda_aceite': linha[15] is not None,
+            'prazo': linha[16],
+            'medico': linha[17],
+            'paciente': linha[18],
+            'estado_encomenda': linha[19],
+        }
+
+        # Etapas do serviço, cada uma com a sua execução mais recente.
+        cursor.execute("""
+            SELECT et.id, et.designacao, et.ordem, et.e_administrativa,
+                   ex.id, ex.data_inicio, ex.data_fim, u.nome
+            FROM etapa et
+            LEFT JOIN LATERAL (
+                SELECT x.id, x.data_inicio, x.data_fim, x.id_colaborador
+                FROM execucao_etapa x
+                WHERE x.id_pedido_trabalho = %s AND x.id_etapa = et.id
+                ORDER BY x.data_inicio DESC NULLS LAST, x.id DESC
+                LIMIT 1
+            ) ex ON TRUE
+            LEFT JOIN utilizador u ON u.id = ex.id_colaborador
+            WHERE et.id_tipo_trabalho = %s
+            ORDER BY et.ordem, et.id
+        """, [id_trabalho, trabalho['id_tipo_trabalho']])
+        trabalho['etapas'] = [
+            {
+                'id': e[0],
+                'designacao': e[1],
+                'ordem': e[2],
+                'e_administrativa': e[3],
+                'id_execucao': e[4],
+                'data_inicio': e[5],
+                'data_fim': e[6],
+                'responsavel': e[7],
+            }
+            for e in cursor.fetchall()
+        ]
+        marcar_situacao_etapas(trabalho['etapas'])
+
+        # Notas: as das execuções deste trabalho e as gerais da encomenda.
+        cursor.execute("""
+            SELECT n.id, n.texto, n.visivel_cliente, n.data, u.nome
+            FROM nota n
+            LEFT JOIN utilizador u ON u.id = n.id_autor
+            WHERE n.id_execucao_etapa IN (
+                      SELECT id FROM execucao_etapa WHERE id_pedido_trabalho = %s)
+               OR (n.id_execucao_etapa IS NULL AND n.id_encomenda = %s)
+            ORDER BY n.data DESC, n.id DESC
+        """, [id_trabalho, trabalho['id_encomenda']])
+        trabalho['notas'] = [
+            {'id': n[0], 'texto': n[1], 'visivel_cliente': n[2], 'data': n[3], 'autor': n[4]}
+            for n in cursor.fetchall()
+        ]
+
+        # Ficheiros da encomenda (e das notas deste trabalho).
+        cursor.execute("""
+            SELECT f.id, f.caminho, f.versao, f.visivel_cliente, f.data, tf.descricao
+            FROM ficheiro f
+            LEFT JOIN tipo_ficheiro tf ON tf.id = f.id_tipo_ficheiro
+            WHERE f.id_encomenda = %s
+               OR f.id_nota IN (
+                      SELECT n.id FROM nota n
+                      JOIN execucao_etapa x ON x.id = n.id_execucao_etapa
+                      WHERE x.id_pedido_trabalho = %s)
+            ORDER BY f.data DESC, f.id DESC
+        """, [trabalho['id_encomenda'], id_trabalho])
+        trabalho['ficheiros'] = [
+            {'id': f[0], 'caminho': f[1], 'versao': f[2], 'visivel_cliente': f[3],
+             'data': f[4], 'tipo': f[5]}
+            for f in cursor.fetchall()
+        ]
+
+    return trabalho
+
+
+def marcar_situacao_etapas(etapas):
+    """Regra das etapas de um trabalho (pela ordem do serviço):
+    - uma etapa administrativa só pode começar quando TODAS as etapas
+      anteriores estiverem concluídas (as administrativas seguem a ordem);
+    - uma etapa de produção pode ser feita em qualquer ordem, mas só depois
+      de concluídas as etapas administrativas que estão antes dela.
+    Dá a cada etapa 'situacao' (concluida, em_curso, disponivel ou
+    bloqueada) e, se estiver bloqueada, 'bloqueada_por' (a etapa em falta)."""
+    for i, etapa in enumerate(etapas):
+        etapa['bloqueada_por'] = None
+        if etapa.get('data_fim'):
+            etapa['situacao'] = 'concluida'
+            continue
+        if etapa.get('id_execucao'):
+            etapa['situacao'] = 'em_curso'
+            continue
+
+        anteriores = etapas[:i]
+        if not etapa.get('e_administrativa'):
+            anteriores = [a for a in anteriores if a.get('e_administrativa')]
+        em_falta = next((a for a in anteriores if not a.get('data_fim')), None)
+
+        if em_falta is None:
+            etapa['situacao'] = 'disponivel'
+        else:
+            etapa['situacao'] = 'bloqueada'
+            etapa['bloqueada_por'] = em_falta['designacao']
+    return etapas
+
+
+def criar_nota_trabalho(id_trabalho, texto, visivel_cliente, id_autor):
+    """Nota de um trabalho: fica na execução mais recente do trabalho ou,
+    se nenhuma etapa foi iniciada, na encomenda."""
+    texto = (texto or '').strip()
+    if not texto:
+        raise ValueError('Escreve o texto da nota.')
+    if len(texto) > 1000:
+        raise ValueError('A nota não pode ultrapassar 1000 caracteres.')
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT pt.id_encomenda,
+                   (SELECT x.id FROM execucao_etapa x
+                     WHERE x.id_pedido_trabalho = pt.id
+                     ORDER BY x.data_inicio DESC NULLS LAST, x.id DESC LIMIT 1)
+            FROM pedido_trabalho pt
+            WHERE pt.id = %s
+        """, [id_trabalho])
+        linha = cursor.fetchone()
+        if linha is None:
+            raise LookupError('Trabalho não encontrado.')
+        id_encomenda, id_execucao = linha
+
+        cursor.execute("""
+            INSERT INTO nota (texto, visivel_cliente, id_encomenda,
+                              id_execucao_etapa, id_autor)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id
+        """, [texto, bool(visivel_cliente),
+              None if id_execucao else id_encomenda,
+              id_execucao, id_autor])
+        return cursor.fetchone()[0]

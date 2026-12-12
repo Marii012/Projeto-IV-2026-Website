@@ -1,0 +1,483 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block title %}{{ trabalho.referencia }} | Trabalho{% endblock %}
+
+{% block extra_css %}
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/trabalho_detalhe.css' %}?v=3">
+{% endblock %}
+
+{% block content %}
+
+<div class="trb-page">
+
+    {% if messages %}
+        <div class="trb-mensagens">
+            {% for message in messages %}
+                <div class="trb-mensagem {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <!-- Topo -->
+    <header class="trb-topo">
+        <a href="{{ url_voltar }}" class="trb-voltar">
+            <span aria-hidden="true">←</span> VOLTAR AO PEDIDO {{ trabalho.referencia_encomenda }}
+        </a>
+
+        <div class="trb-topo-linha">
+            <div>
+                <div class="trb-ref-linha">
+                    <span class="trb-ref">{{ trabalho.referencia }}</span>
+                    {% if trabalho.estado %}
+                        <span class="trb-estado {{ trabalho.classe_estado }}">{{ trabalho.estado|upper }}</span>
+                    {% endif %}
+                </div>
+                <h1>{{ trabalho.tipo_trabalho|default:"Serviço não indicado" }}</h1>
+            </div>
+
+            <dl class="trb-pessoas">
+                <div>
+                    <dt>PACIENTE</dt>
+                    <dd>{{ trabalho.paciente|default:"—" }}</dd>
+                </div>
+                <div>
+                    <dt>MÉDICO</dt>
+                    <dd>{{ trabalho.medico|default:"—" }}</dd>
+                </div>
+            </dl>
+        </div>
+    </header>
+
+    <div class="trb-corpo">
+
+        <!-- Estado do trabalho -->
+        <section class="trb-caixa">
+            <h2 class="trb-caixa-titulo">ESTADO DO TRABALHO</h2>
+            <ol class="trb-passos">
+                {% for passo in passos %}
+                    <li class="{{ passo.situacao }}" {% if passo.situacao == 'atual' %}aria-current="step"{% endif %}>
+                        <span class="trb-bola" aria-hidden="true">{% if passo.situacao == 'feito' %}✓{% else %}{{ passo.numero }}{% endif %}</span>
+                        <span>{{ passo.nome }}</span>
+                    </li>
+                {% endfor %}
+            </ol>
+        </section>
+
+        <!-- Etapa atual -->
+        {% if atual %}
+            <section class="trb-atual {{ atual.classe }}">
+                <div class="trb-atual-info">
+                    <span class="trb-atual-rotulo">ETAPA ATUAL</span>
+                    <div class="trb-atual-etapa">
+                        <span class="trb-atual-icone" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg>
+                        </span>
+                        <div>
+                            <strong>{{ atual.designacao }} <span class="trb-tipo-etapa">{{ atual.tipo }}</span></strong>
+                            <small>{{ atual.descricao }}</small>
+                            {% if atual.outras %}<small class="trb-outras">{{ atual.outras }}</small>{% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                {% if pode_mexer %}
+                    <div class="trb-acoes">
+                        <button type="button" class="trb-btn trb-btn-espera" data-bs-toggle="modal" data-bs-target="#modalEspera"
+                                {% if em_espera %}disabled title="O trabalho já está em espera"{% endif %}>
+                            EM ESPERA
+                        </button>
+
+                        <button type="button" class="trb-btn trb-btn-assumir" data-bs-toggle="modal" data-bs-target="#modalAssumir"
+                                {% if not etapas_assumiveis %}disabled title="Não há etapas que se possam assumir agora"{% endif %}>
+                            {% if em_espera %}RETOMAR ETAPA{% else %}ASSUMIR ETAPA{% endif %}
+                        </button>
+
+                        <button type="button" class="trb-btn trb-btn-concluir" data-bs-toggle="modal" data-bs-target="#modalConcluirEtapa"
+                                {% if not etapas_em_curso or em_espera %}disabled title="Primeiro é preciso assumir uma etapa"{% endif %}>
+                            CONCLUIR
+                        </button>
+                    </div>
+                {% endif %}
+            </section>
+        {% elif pode_concluir_trabalho %}
+            <section class="trb-atual concluida">
+                <div class="trb-atual-info">
+                    <span class="trb-atual-rotulo">ETAPAS</span>
+                    <div class="trb-atual-etapa">
+                        <div>
+                            <strong>Todas as etapas concluídas</strong>
+                            <small>Já podes dar o trabalho como concluído.</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="trb-acoes">
+                    <form method="POST" data-confirmar="Dar o trabalho {{ trabalho.referencia }} como concluído?">
+                        {% csrf_token %}
+                        <input type="hidden" name="acao" value="concluir_trabalho">
+                        <button type="submit" class="trb-btn trb-btn-concluir">CONCLUIR TRABALHO</button>
+                    </form>
+                </div>
+            </section>
+        {% endif %}
+
+        <!-- Etapas -->
+        <section class="trb-caixa trb-etapas">
+            <h2 class="trb-caixa-titulo">ETAPAS</h2>
+            {% if etapas %}
+                <div class="table-responsive">
+                    <table class="trb-tabela">
+                        <thead>
+                            <tr>
+                                <th scope="col">ETAPA</th>
+                                {% if e_laboratorio %}<th scope="col">RESPONSÁVEL</th>{% endif %}
+                                <th scope="col">DATA E HORA</th>
+                                <th scope="col">ESTADO</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for etapa in etapas %}
+                                <tr class="{% if atual and etapa.id == atual.id %}atual{% endif %}">
+                                    <td class="trb-etapa-nome">
+                                        {{ etapa.designacao }}
+                                        <span class="trb-tipo-etapa">{{ etapa.tipo }}</span>
+                                    </td>
+                                    {% if e_laboratorio %}<td>{{ etapa.responsavel|default:"—" }}</td>{% endif %}
+                                    <td class="trb-data">{{ etapa.quando|default:"—" }}</td>
+                                    <td><span class="trb-etiqueta {{ etapa.classe }}"{% if etapa.dica %} title="{{ etapa.dica }}"{% endif %}>{{ etapa.estado }}</span></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="trb-vazio">Este serviço ainda não tem etapas configuradas.</p>
+            {% endif %}
+        </section>
+
+        <!-- Informação / Ficheiros / Notas -->
+        <section class="trb-caixa trb-separadores">
+            <ul class="trb-tabs" role="tablist">
+                <li role="presentation">
+                    <button type="button" class="{% if separador == 'informacao' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#trbInformacao" role="tab" aria-controls="trbInformacao" aria-selected="{% if separador == 'informacao' %}true{% else %}false{% endif %}">INFORMAÇÃO</button>
+                </li>
+                <li role="presentation">
+                    <button type="button" class="{% if separador == 'ficheiros' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#trbFicheiros" role="tab" aria-controls="trbFicheiros" aria-selected="{% if separador == 'ficheiros' %}true{% else %}false{% endif %}">FICHEIROS</button>
+                </li>
+                <li role="presentation">
+                    <button type="button" class="{% if separador == 'notas' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#trbNotas" role="tab" aria-controls="trbNotas" aria-selected="{% if separador == 'notas' %}true{% else %}false{% endif %}">NOTAS</button>
+                </li>
+            </ul>
+
+            <div class="tab-content">
+
+                <!-- Informação -->
+                <div class="tab-pane {% if separador == 'informacao' %}show active{% endif %}" id="trbInformacao" role="tabpanel">
+                    <div class="trb-bloco">
+                        <h3 class="trb-bloco-titulo">
+                            <span class="trb-bloco-icone" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>
+                            </span>
+                            Dados do trabalho
+                        </h3>
+                        <dl class="trb-dados">
+                            {% for rotulo, valor in informacao %}
+                                <div>
+                                    <dt>{{ rotulo }}</dt>
+                                    <dd>{{ valor|default:"—" }}</dd>
+                                </div>
+                            {% endfor %}
+                        </dl>
+                    </div>
+
+                    <div class="trb-bloco">
+                        <h3 class="trb-bloco-titulo">
+                            <span class="trb-bloco-icone" aria-hidden="true">{% include 'laboratorio/components/icone_dente.svg' %}</span>
+                            <span>
+                                Dentes intervencionados
+                                <small>{% if dentes %}{{ dentes|join:", " }}{% else %}Nenhum dente indicado{% endif %}</small>
+                            </span>
+                        </h3>
+                        <!-- O mesmo odontograma do criar encomenda, só para consulta -->
+                        <div class="trb-odontograma" data-dentes="{{ dentes|join:',' }}">
+                            {% include 'laboratorio/components/odontograma_dentes.svg' %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ficheiros -->
+                <div class="tab-pane {% if separador == 'ficheiros' %}show active{% endif %}" id="trbFicheiros" role="tabpanel">
+                    {% for ficheiro in trabalho.ficheiros %}
+                        <div class="trb-ficheiro">
+                            <span class="trb-bloco-icone" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+                            </span>
+                            <div class="trb-ficheiro-info">
+                                <strong>{{ ficheiro.nome }}</strong>
+                                <small>{{ ficheiro.tipo|default:"Ficheiro" }}{% if ficheiro.quando %} · {{ ficheiro.quando }}{% endif %}{% if ficheiro.versao %} · v{{ ficheiro.versao }}{% endif %}</small>
+                            </div>
+                            {% if ficheiro.url %}
+                                <a href="{{ ficheiro.url }}" class="trb-descarregar" target="_blank" rel="noopener" download aria-label="Descarregar {{ ficheiro.nome }}">↓</a>
+                            {% else %}
+                                <span class="trb-descarregar indisponivel" title="Ficheiro não disponível para descarregar" aria-hidden="true">↓</span>
+                            {% endif %}
+                        </div>
+                    {% empty %}
+                        <p class="trb-vazio">Ainda não há ficheiros.</p>
+                    {% endfor %}
+                </div>
+
+                <!-- Notas -->
+                <div class="tab-pane {% if separador == 'notas' %}show active{% endif %}" id="trbNotas" role="tabpanel">
+                    {% if e_laboratorio %}
+                        <div class="trb-notas-topo">
+                            <div class="dropdown">
+                                <button type="button" class="trb-btn-criar" data-bs-toggle="dropdown" aria-expanded="false">+ CRIAR</button>
+                                <ul class="dropdown-menu dropdown-menu-end trb-menu-criar">
+                                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalNota" data-tipo-nota="interna">NOTA INTERNA</button></li>
+                                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalNota" data-tipo-nota="externa">NOTA EXTERNA</button></li>
+                                </ul>
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    {% for nota in trabalho.notas %}
+                        <article class="trb-nota">
+                            <div class="trb-nota-cabeca">
+                                <span class="trb-nota-tipo {% if nota.visivel_cliente %}externa{% else %}interna{% endif %}">
+                                    {% if nota.visivel_cliente %}EXTERNA{% else %}INTERNA{% endif %}
+                                </span>
+                                <strong>{{ nota.autor|default:"—" }}</strong>
+                                {% if nota.quando %}<small>{{ nota.quando }}</small>{% endif %}
+                            </div>
+                            <p>{{ nota.texto|linebreaksbr }}</p>
+                        </article>
+                    {% empty %}
+                        <p class="trb-vazio">Ainda não há notas.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+{% if pode_mexer and etapas_assumiveis %}
+<!-- Assumir etapa -->
+<div class="modal fade" id="modalAssumir" tabindex="-1" aria-labelledby="tituloAssumir" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" class="modal-content trb-modal">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="assumir">
+            <div class="modal-header">
+                <div>
+                    <p class="trb-modal-kicker">{{ trabalho.referencia|cut:"#" }}</p>
+                    <h5 class="modal-title" id="tituloAssumir">{% if em_espera %}Retomar etapa{% else %}Assumir etapa{% endif %}</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+                <label class="trb-campo">
+                    <span class="trb-campo-titulo">ETAPA A ASSUMIR</span>
+                    <select name="id_etapa" required>
+                        {% for etapa in etapas %}
+                            <option value="{{ etapa.id }}"
+                                    {% if not etapa.pode_assumir %}disabled{% endif %}
+                                    {% if etapa.id == primeira_assumivel %}selected{% endif %}>
+                                {{ forloop.counter }}. {{ etapa.designacao }}{% if not etapa.pode_assumir %} ({{ etapa.motivo_bloqueio }}){% endif %}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <p class="trb-modal-ajuda trb-modal-ajuda-baixo">A etapa selecionada ficará atribuída a {{ nome_utilizador }}.</p>
+                <p class="trb-regra">As etapas administrativas seguem a ordem. As de produção podem ser feitas em qualquer ordem, depois das administrativas anteriores.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="trb-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
+                <button type="submit" class="trb-btn-confirmar">{% if em_espera %}RETOMAR ETAPA{% else %}ASSUMIR ETAPA{% endif %}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if pode_mexer and etapas_em_curso and not em_espera %}
+<!-- Concluir etapa -->
+<div class="modal fade" id="modalConcluirEtapa" tabindex="-1" aria-labelledby="tituloConcluirEtapa" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" class="modal-content trb-modal">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="concluir_etapa">
+            <div class="modal-header">
+                <div>
+                    <p class="trb-modal-kicker">{{ trabalho.referencia|cut:"#" }}</p>
+                    <h5 class="modal-title" id="tituloConcluirEtapa">Concluir etapa</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+                <label class="trb-campo">
+                    <span class="trb-campo-titulo">ETAPA A CONCLUIR</span>
+                    <select name="id_etapa" required>
+                        {% for etapa in etapas_em_curso %}
+                            <option value="{{ etapa.id }}">{{ etapa.ordem }}. {{ etapa.designacao }}{% if etapa.responsavel %} — {{ etapa.responsavel }}{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <p class="trb-modal-ajuda trb-modal-ajuda-baixo">A etapa selecionada fica concluída com a data e hora de agora.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="trb-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
+                <button type="submit" class="trb-btn-concluir-modal">CONCLUIR ETAPA</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if pode_mexer and atual %}
+<!-- Pôr em espera -->
+<div class="modal fade" id="modalEspera" tabindex="-1" aria-labelledby="tituloEspera" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" class="modal-content trb-modal">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="espera">
+            <div class="modal-header">
+                <div>
+                    <p class="trb-modal-kicker">{{ trabalho.referencia }}</p>
+                    <h5 class="modal-title" id="tituloEspera">Colocar em espera</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+                <label class="trb-campo">
+                    <span>Motivo da espera</span>
+                    <textarea name="motivo" rows="3" maxlength="255" required placeholder="Ex.: a aguardar o registo de mordida da clínica."></textarea>
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="trb-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
+                <button type="submit" class="trb-btn-confirmar">COLOCAR EM ESPERA</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if e_laboratorio %}
+<!-- Criar nota -->
+<div class="modal fade" id="modalNota" tabindex="-1" aria-labelledby="tituloNota" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" class="modal-content trb-modal">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="nota">
+            <input type="hidden" name="tipo_nota" value="interna">
+            <div class="modal-header">
+                <div>
+                    <p class="trb-modal-kicker">{{ trabalho.referencia }}</p>
+                    <h5 class="modal-title" id="tituloNota">Nota interna</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="trb-modal-ajuda" data-ajuda="interna">Só o laboratório vê esta nota.</p>
+                <p class="trb-modal-ajuda" data-ajuda="externa" hidden>O cliente também vê esta nota.</p>
+                <label class="trb-campo">
+                    <span>Texto</span>
+                    <textarea name="texto" rows="4" maxlength="1000" required></textarea>
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="trb-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
+                <button type="submit" class="trb-btn-confirmar">CRIAR NOTA</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if pode_mexer %}
+<!-- Confirmação -->
+<div class="modal fade" id="modalConfirmarTrabalho" tabindex="-1" aria-labelledby="tituloConfirmarTrabalho" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content trb-modal">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tituloConfirmarTrabalho">Tem a certeza?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body"><p id="textoConfirmarTrabalho" class="m-0"></p></div>
+            <div class="modal-footer">
+                <button type="button" class="trb-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
+                <button type="button" class="trb-btn-confirmar" id="botaoConfirmarTrabalho">CONFIRMAR</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function () {
+    // Odontograma só de consulta: pinta os dentes do trabalho e tira os cliques.
+    document.querySelectorAll('.trb-odontograma').forEach(function (caixa) {
+        var escolhidos = (caixa.dataset.dentes || '').split(',').filter(Boolean);
+        var svg = caixa.querySelector('svg');
+        if (svg) {
+            svg.setAttribute('role', 'img');
+            svg.setAttribute('aria-label', escolhidos.length
+                ? 'Odontograma: dentes ' + escolhidos.join(', ')
+                : 'Odontograma: nenhum dente indicado');
+        }
+        caixa.querySelectorAll('.enc-dente').forEach(function (dente) {
+            dente.classList.toggle('ativo', escolhidos.indexOf(dente.dataset.dente) !== -1);
+            dente.removeAttribute('role');
+            dente.removeAttribute('tabindex');
+            dente.removeAttribute('aria-pressed');
+            dente.setAttribute('aria-hidden', 'true');
+        });
+    });
+
+    // Nota interna ou externa: o mesmo formulário, conforme a opção escolhida.
+    var modalNota = document.getElementById('modalNota');
+    if (modalNota) {
+        modalNota.addEventListener('show.bs.modal', function (e) {
+            var tipo = (e.relatedTarget && e.relatedTarget.dataset.tipoNota) || 'interna';
+            modalNota.querySelector('input[name="tipo_nota"]').value = tipo;
+            modalNota.querySelector('.modal-title').textContent = tipo === 'externa' ? 'Nota externa' : 'Nota interna';
+            modalNota.querySelectorAll('[data-ajuda]').forEach(function (p) { p.hidden = p.dataset.ajuda !== tipo; });
+        });
+    }
+
+    // Formulários que pedem confirmação antes de enviar.
+    var modal = document.getElementById('modalConfirmarTrabalho');
+    var formPendente = null;
+    document.querySelectorAll('form[data-confirmar]').forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+            if (!modal || form.dataset.confirmado === '1') return;
+            e.preventDefault();
+            formPendente = form;
+            document.getElementById('textoConfirmarTrabalho').textContent = form.dataset.confirmar;
+            bootstrap.Modal.getOrCreateInstance(modal).show();
+        });
+    });
+    if (modal) {
+        document.getElementById('botaoConfirmarTrabalho').addEventListener('click', function () {
+            if (!formPendente) return;
+            this.disabled = true;
+            formPendente.dataset.confirmado = '1';
+            formPendente.submit();
+        });
+    }
+
+    // Evita envios repetidos.
+    document.querySelectorAll('.trb-page form, .trb-modal').forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+            if (e.defaultPrevented) return;
+            var botao = form.querySelector('button[type="submit"]');
+            if (botao) setTimeout(function () { botao.disabled = true; }, 0);
+        });
+    });
+})();
+</script>
+{% endblock %}

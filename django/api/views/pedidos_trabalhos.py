@@ -4,7 +4,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.basedados import (
+    TIPO_CLIENTE,
     assumir_etapa,
+    criar_nota_trabalho,
+    obter_id_cliente_por_utilizador,
+    obter_trabalho_detalhe,
     colocar_em_espera,
     colocar_em_prova,
     concluir_trabalho,
@@ -91,6 +95,30 @@ def assumir(request, id):
             {'erro': 'É necessário indicar a etapa.'},
             status=400
         )
+
+    # Regra das etapas: as administrativas seguem a ordem; as de produção
+    # podem ser feitas em qualquer ordem depois das administrativas anteriores.
+    trabalho = obter_trabalho_detalhe(id)
+    if trabalho is None:
+        return Response({'erro': 'Trabalho não encontrado.'}, status=404)
+
+    etapa = next((e for e in trabalho['etapas'] if str(e['id']) == str(id_etapa)), None)
+    em_espera = 'espera' in (trabalho.get('estado') or '').lower()
+    if etapa is None:
+        return Response({'erro': 'Esta etapa não pertence ao serviço deste trabalho.'}, status=400)
+    if etapa['situacao'] == 'concluida':
+        return Response({'erro': f"A etapa {etapa['designacao']} já está concluída."}, status=400)
+    if etapa['situacao'] == 'em_curso' and not em_espera:
+        return Response({'erro': f"A etapa {etapa['designacao']} já foi assumida."}, status=400)
+    if etapa['situacao'] == 'bloqueada':
+        if etapa.get('e_administrativa'):
+            motivo = ('é uma etapa administrativa, por isso primeiro é preciso concluir '
+                      f"todas as etapas anteriores (falta {etapa['bloqueada_por']})")
+        else:
+            motivo = f"primeiro é preciso concluir a etapa administrativa {etapa['bloqueada_por']}"
+        return Response({
+            'erro': f"A etapa {etapa['designacao']} ainda não pode começar: {motivo}."
+        }, status=400)
 
     try:
         id_execucao = assumir_etapa(
@@ -179,3 +207,45 @@ def concluir(request, id):
         return Response({'mensagem': 'Trabalho concluído com sucesso.'})
     except Exception as erro:
         return Response({'erro': str(erro)}, status=400)
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def detalhe(request, id):
+    """Trabalho com as etapas, as notas e os ficheiros, para a página do
+    trabalho (admin, colaboradores e o cliente dono da encomenda)."""
+    trabalho = obter_trabalho_detalhe(id)
+    if trabalho is None:
+        return Response({'erro': 'Trabalho não encontrado.'}, status=404)
+
+    # O cliente só vê os trabalhos das suas encomendas, e só o que é para ele.
+    if request.user.tipo_utilizador == TIPO_CLIENTE:
+        if trabalho['id_cliente'] != obter_id_cliente_por_utilizador(request.user.id):
+            return Response({'erro': 'Trabalho não encontrado.'}, status=404)
+        trabalho['notas'] = [n for n in trabalho['notas'] if n['visivel_cliente']]
+        trabalho['ficheiros'] = [f for f in trabalho['ficheiros'] if f['visivel_cliente']]
+
+    return Response(trabalho)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def criar_nota(request, id):
+    """Nota interna (só o laboratório vê) ou externa (o cliente também vê)."""
+    if request.user.tipo_utilizador not in [1, 2]:
+        return Response(
+            {'erro': 'Não tens permissões para criar notas.'},
+            status=403
+        )
+
+    visivel = request.data.get('visivel_cliente')
+    if not isinstance(visivel, bool):
+        return Response({'erro': 'Indica se a nota é interna ou externa.'}, status=400)
+
+    try:
+        id_nota = criar_nota_trabalho(id, request.data.get('texto'), visivel, request.user.id)
+    except LookupError as erro:
+        return Response({'erro': str(erro)}, status=404)
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+
+    return Response({'mensagem': 'Nota criada com sucesso.', 'id': id_nota}, status=201)

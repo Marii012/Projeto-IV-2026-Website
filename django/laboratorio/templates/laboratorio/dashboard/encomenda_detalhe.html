@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/encomenda_detalhe.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/encomenda_detalhe.css' %}?v=5">
 {% endblock %}
 
 {% block content %}
@@ -130,7 +130,7 @@
     </div>
 
     {% for trabalho in trabalhos %}
-        <article class="det-trabalho">
+        <article class="det-trabalho position-relative">
             <div class="det-trabalho-cabeca">
                 <span class="det-icone" aria-hidden="true">{% include 'laboratorio/components/icone_dente.svg' %}</span>
                 <div>
@@ -140,7 +140,7 @@
                             <span class="det-trabalho-estado {{ trabalho.classe_estado }}">{{ trabalho.estado|upper }}</span>
                         {% endif %}
                     </div>
-                    <h3>{{ trabalho.tipo_trabalho|default:"Serviço não indicado" }}</h3>
+                    <h3><a href="{% url 'trabalho_detalhe' trabalho.id %}" class="det-trabalho-link stretched-link">{{ trabalho.tipo_trabalho|default:"Serviço não indicado" }}</a></h3>
                     {% if trabalho.resumo %}<p>{{ trabalho.resumo }}</p>{% endif %}
                 </div>
             </div>
@@ -226,9 +226,22 @@
                 </fieldset>
             </div>
 
-            <div class="modal-footer">
+            <div class="modal-footer det-passo-formulario">
                 <button type="button" class="det-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
                 <button type="submit" class="det-btn-confirmar" {% if not trabalhos %}disabled{% endif %}>ENVIAR PEDIDO</button>
+            </div>
+
+            <!-- Confirmação antes de enviar -->
+            <div class="det-confirmacao" hidden>
+                <p class="det-confirmacao-titulo">Tem a certeza disso?</p>
+                <p class="det-confirmacao-texto">
+                    Vai enviar um pedido de reabertura da encomenda {{ encomenda.referencia }}.
+                    Depois de enviado, o pedido aguarda a decisão do administrador.
+                </p>
+                <div class="det-confirmacao-botoes">
+                    <button type="button" class="det-btn-cancelar det-voltar-form">VOLTAR</button>
+                    <button type="button" class="det-btn-confirmar det-enviar-mesmo">SIM, ENVIAR</button>
+                </div>
             </div>
         </form>
     </div>
@@ -282,9 +295,22 @@
                 </fieldset>
             </div>
 
-            <div class="modal-footer">
+            <div class="modal-footer det-passo-formulario">
                 <button type="button" class="det-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
                 <button type="submit" class="det-btn-confirmar" {% if not trabalhos %}disabled{% endif %}>ENVIAR PEDIDO</button>
+            </div>
+
+            <!-- Confirmação antes de enviar -->
+            <div class="det-confirmacao" hidden>
+                <p class="det-confirmacao-titulo">Tem a certeza disso?</p>
+                <p class="det-confirmacao-texto">
+                    Vai enviar um pedido de cancelamento da encomenda {{ encomenda.referencia }}.
+                    Depois de enviado, o pedido aguarda a decisão do administrador.
+                </p>
+                <div class="det-confirmacao-botoes">
+                    <button type="button" class="det-btn-cancelar det-voltar-form">VOLTAR</button>
+                    <button type="button" class="det-btn-confirmar det-enviar-mesmo">SIM, ENVIAR</button>
+                </div>
             </div>
         </form>
     </div>
@@ -295,23 +321,53 @@
 
 {% block extra_js %}
 <script>
-/* Pedido de reabertura/cancelamento: pelo menos um trabalho; o botão fica desativado ao enviar. */
+/* Pedido de reabertura/cancelamento: pelo menos um trabalho e, antes de
+   enviar, a pergunta "Tem a certeza disso?". */
 document.querySelectorAll('.det-modal-pedido').forEach(function (form) {
+    var corpo = form.querySelector('.modal-body');
+    var rodape = form.querySelector('.det-passo-formulario');
+    var confirmacao = form.querySelector('.det-confirmacao');
+    var caixas = form.querySelectorAll('input[name="trabalhos"]');
+
+    function mostrarConfirmacao(sim) {
+        corpo.hidden = sim;
+        rodape.hidden = sim;
+        confirmacao.hidden = !sim;
+        if (sim) form.querySelector('.det-enviar-mesmo').focus();
+    }
+
     form.addEventListener('submit', function (e) {
-        var caixas = form.querySelectorAll('input[name="trabalhos"]');
+        if (form.dataset.confirmado === '1') return;
+        e.preventDefault();
         var escolhidas = form.querySelectorAll('input[name="trabalhos"]:checked');
         if (caixas.length && !escolhidas.length) {
-            e.preventDefault();
             caixas[0].setCustomValidity('Escolhe pelo menos um trabalho.');
             caixas[0].reportValidity();
             return;
         }
-        form.querySelector('button[type="submit"]').disabled = true;
+        mostrarConfirmacao(true);
     });
-    form.querySelectorAll('input[name="trabalhos"]').forEach(function (caixa) {
+
+    caixas.forEach(function (caixa) {
         caixa.addEventListener('change', function () {
-            form.querySelectorAll('input[name="trabalhos"]').forEach(function (c) { c.setCustomValidity(''); });
+            caixas.forEach(function (c) { c.setCustomValidity(''); });
         });
+    });
+
+    form.querySelector('.det-voltar-form').addEventListener('click', function () {
+        mostrarConfirmacao(false);
+    });
+
+    form.querySelector('.det-enviar-mesmo').addEventListener('click', function () {
+        this.disabled = true;
+        form.querySelector('.det-voltar-form').disabled = true;
+        form.dataset.confirmado = '1';
+        form.submit();
+    });
+
+    // Ao fechar a janela, volta ao formulário.
+    form.closest('.modal').addEventListener('hidden.bs.modal', function () {
+        if (form.dataset.confirmado !== '1') mostrarConfirmacao(false);
     });
 });
 </script>

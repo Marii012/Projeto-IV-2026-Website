@@ -68,6 +68,7 @@ def requer_tipo(*tipos):
 
             # Nº de notificações por ler, para o contador do menu lateral.
             request.nao_lidas = eu.get('nao_lidas', 0)
+            request.nome_utilizador = eu.get('nome', '')
 
             if tipo not in tipos:
                 return redirect(DASHBOARD_POR_TIPO.get(tipo, 'entrar'))
@@ -996,6 +997,10 @@ def encomenda_detalhe(request, id):
         atual = next((p['nome'] for p in passos if p['situacao'] == 'atual'), 'Entrega')
         encomenda['fase'], encomenda['classe_fase'] = atual, classes_fase[atual]
 
+    # A reabertura só se pode pedir com a encomenda concluída (fase Entrega).
+    if encomenda['classe_fase'] != 'entrega':
+        opcoes_pedido.pop('reabertura', None)
+
     return render(
         request,
         'laboratorio/dashboard/encomenda_detalhe.html',
@@ -1007,6 +1012,224 @@ def encomenda_detalhe(request, id):
             'e_admin': tipo == 1,
             'opcoes_pedido': opcoes_pedido,
             'url_voltar': reverse(LISTA_POR_TIPO.get(tipo, 'entrar')),
+        }
+    )
+
+
+# ==============================================================
+# DETALHE DE UM TRABALHO (admin, colaboradores e o cliente dono)
+# ==============================================================
+
+SEPARADORES_TRABALHO = ('informacao', 'ficheiros', 'notas')
+
+ESTADOS_ETAPA = {
+    'concluida': 'Concluída',
+    'em_curso': 'Em curso',
+    'disponivel': 'Disponível',
+    'espera': 'Em espera',
+    'bloqueada': 'Por iniciar',
+}
+
+# Dentes do odontograma (numeração FDI), os mesmos do criar encomenda.
+DENTES_FDI = {str(q * 10 + n) for q in (1, 2, 3, 4) for n in range(1, 9)}
+
+
+def _data_hora_curta(valor):
+    """Ex.: '2026-12-10T09:35:00' -> '10/12 - 09:35' (vazio -> None)."""
+    data = _converter_data(valor)
+    if not data:
+        return None
+    if not isinstance(data, datetime):
+        return data.strftime('%d/%m')
+    if timezone.is_aware(data):
+        data = timezone.localtime(data)
+    return data.strftime('%d/%m - %H:%M')
+
+
+def _etapas_do_trabalho(etapas, em_espera):
+    """Prepara as etapas para a página. A situação de cada etapa (concluída,
+    em curso, disponível ou bloqueada) vem da API, que aplica a regra:
+    as administrativas seguem a ordem, as de produção podem ser feitas em
+    qualquer ordem depois das administrativas anteriores."""
+    fim_anterior = None
+    for etapa in etapas:
+        situacao = etapa.get('situacao') or 'bloqueada'
+        quando = {
+            'concluida': etapa.get('data_fim'),
+            'em_curso': etapa.get('data_inicio'),
+            'disponivel': fim_anterior,
+        }.get(situacao)
+        if situacao == 'em_curso' and em_espera:
+            situacao = 'espera'
+        etapa['classe'] = situacao
+        etapa['estado'] = ESTADOS_ETAPA[situacao]
+        etapa['dica'] = (
+            ('Só depois de concluir as etapas anteriores' if etapa.get('e_administrativa')
+             else f"Só depois de concluir {etapa.get('bloqueada_por')}")
+            if etapa.get('situacao') == 'bloqueada' else ''
+        )
+        etapa['quando'] = _data_hora_curta(quando)
+        etapa['tipo'] = 'Administrativa' if etapa.get('e_administrativa') else 'Produção'
+        # Pode ser escolhida em "Assumir etapa"? (em espera, retoma-se a que estava em curso)
+        etapa['pode_assumir'] = etapa.get('situacao') == 'disponivel' or (
+            em_espera and etapa.get('situacao') == 'em_curso'
+        )
+        etapa['motivo_bloqueio'] = {
+            'concluida': 'concluída',
+            'em_curso': 'em curso',
+            'bloqueada': 'depois das etapas anteriores' if etapa.get('e_administrativa')
+                         else f"depois de {etapa.get('bloqueada_por')}",
+        }.get(etapa.get('situacao'), '')
+        fim_anterior = etapa.get('data_fim') or fim_anterior
+    return etapas
+
+
+def _dentes(texto):
+    """'14, 15,16' -> ['14', '15', '16'] (só números de dentes válidos)."""
+    partes = {parte.strip() for parte in re.split(r'[,;\s]+', texto or '')}
+    return sorted(partes & DENTES_FDI, key=int)
+
+
+@requer_tipo(1, 2, 3)
+def trabalho_detalhe(request, id):
+    tipo = request.session.get('tipo_utilizador_id')
+    e_laboratorio = tipo in (1, 2)
+
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        separador = 'notas' if acao == 'nota' else 'informacao'
+        try:
+            if not e_laboratorio:
+                raise ApiError(403, 'Não tens permissões para alterar este trabalho.')
+
+            if acao == 'nota':
+                tipo_nota = request.POST.get('tipo_nota')
+                if tipo_nota not in ('interna', 'externa'):
+                    raise ApiError(400, 'Escolhe se a nota é interna ou externa.')
+                api('POST', f'/trabalhos/{id}/notas/criar/', request, json={
+                    'texto': request.POST.get('texto', '').strip(),
+                    'visivel_cliente': tipo_nota == 'externa',
+                })
+                messages.success(request, f'Nota {tipo_nota} criada.')
+
+            elif acao in ('assumir', 'espera', 'concluir_etapa', 'concluir_trabalho'):
+                # As etapas são sempre lidas de novo da API (não do formulário).
+                trabalho = api('GET', f'/trabalhos/{id}/detalhe/', request)
+                etapas = trabalho.get('etapas', [])
+                escolhida = next(
+                    (e for e in etapas if str(e['id']) == request.POST.get('id_etapa', '')), None
+                )
+
+                if acao == 'assumir':
+                    if escolhida is None:
+                        raise ApiError(400, 'Escolhe a etapa a assumir.')
+                    # A API confirma a regra da ordem das etapas.
+                    api('POST', f'/trabalhos/{id}/assumir/', request, json={'id_etapa': escolhida['id']})
+                    messages.success(request, f'Assumiste a etapa {escolhida["designacao"]}.')
+
+                elif acao == 'espera':
+                    motivo = request.POST.get('motivo', '').strip()
+                    if not motivo:
+                        raise ApiError(400, 'Indica o motivo da espera.')
+                    api('POST', f'/trabalhos/{id}/espera/', request, json={'motivo': motivo})
+                    messages.success(request, 'Trabalho colocado em espera.')
+
+                elif acao == 'concluir_etapa':
+                    if escolhida is None or escolhida.get('situacao') != 'em_curso':
+                        raise ApiError(400, 'Só se pode concluir uma etapa que esteja em curso.')
+                    api('POST', f'/execucoes/{escolhida["id_execucao"]}/finalizar/', request, json={})
+                    messages.success(request, f'Etapa {escolhida["designacao"]} concluída.')
+
+                else:
+                    if not etapas or any(e.get('situacao') != 'concluida' for e in etapas):
+                        raise ApiError(400, 'Ainda há etapas por concluir.')
+                    api('POST', f'/trabalhos/{id}/concluir/', request, json={})
+                    messages.success(request, 'Trabalho concluído.')
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+        return redirect(f"{reverse('trabalho_detalhe', args=[id])}?separador={separador}")
+
+    try:
+        trabalho = api('GET', f'/trabalhos/{id}/detalhe/', request)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        return redirect(LISTA_POR_TIPO.get(tipo, 'entrar'))
+
+    trabalho['referencia'] = f"#TRB-{str(trabalho['id_encomenda']).zfill(3)}-{trabalho['numero']:02d}"
+    trabalho['classe_estado'] = _classe_estado(trabalho.get('estado'))
+    passo = _passo_trabalho(trabalho.get('estado'))
+    concluido = passo == 5
+    em_espera = 'espera' in (trabalho.get('estado') or '').lower()
+
+    etapas = _etapas_do_trabalho(trabalho.pop('etapas', []), em_espera)
+    em_curso = [e for e in etapas if e.get('situacao') == 'em_curso']
+    disponiveis = [e for e in etapas if e.get('situacao') == 'disponivel']
+    assumiveis = [e for e in etapas if e['pode_assumir']]
+
+    # Caixa "Etapa atual": a primeira em curso ou, se não houver, a primeira disponível.
+    atual = (em_curso or disponiveis or [None])[0]
+    if atual:
+        if em_espera:
+            atual['descricao'] = 'Trabalho em espera'
+        elif atual.get('situacao') == 'em_curso':
+            atual['descricao'] = ' · '.join(
+                parte for parte in (f"Em curso · {atual.get('responsavel') or 'Sem responsável'}",
+                                    f"desde {atual['quando']}" if atual['quando'] else '') if parte
+            )
+        else:
+            atual['descricao'] = 'Disponível para atribuição'
+        outras = [e['designacao'] for e in (em_curso if atual in em_curso else disponiveis) if e is not atual]
+        if outras:
+            atual['outras'] = ('Também em curso: ' if atual in em_curso else 'Também disponível: ') + ', '.join(outras)
+
+    dentes = _dentes(trabalho.get('dentes'))
+
+    for ficheiro in trabalho.get('ficheiros', []):
+        caminho = ficheiro.get('caminho') or ''
+        ficheiro['nome'] = caminho.replace('\\', '/').rsplit('/', 1)[-1] or 'Ficheiro'
+        ficheiro['quando'] = _quando(ficheiro.get('data'))
+        ficheiro['url'] = caminho if caminho.startswith(('http://', 'https://')) else None
+
+    for nota in trabalho.get('notas', []):
+        nota['quando'] = _quando(nota.get('data'))
+
+    pode_mexer = e_laboratorio and trabalho.get('encomenda_aceite') and not concluido
+    separador = request.GET.get('separador')
+
+    return render(
+        request,
+        'laboratorio/dashboard/trabalho_detalhe.html',
+        {
+            'trabalho': trabalho,
+            'passos': _passos(PASSOS_TRABALHO, passo),
+            'etapas': etapas,
+            'atual': atual,
+            'etapas_em_curso': em_curso,
+            'etapas_assumiveis': assumiveis,
+            'primeira_assumivel': assumiveis[0]['id'] if assumiveis else None,
+            'nome_utilizador': getattr(request, 'nome_utilizador', '') or 'ti',
+            'concluido': concluido,
+            'em_espera': em_espera,
+            'pode_mexer': pode_mexer,
+            'pode_concluir_trabalho': pode_mexer and bool(etapas) and all(
+                e.get('situacao') == 'concluida' for e in etapas),
+            'e_laboratorio': e_laboratorio,
+            'dentes': dentes,
+            'informacao': [
+                ('Tipo de trabalho', trabalho.get('tipo_trabalho')),
+                ('Natureza', 'Digital' if trabalho.get('e_digital') else 'Físico'),
+                ('Material', trabalho.get('material')),
+                ('Origem do material', 'Clínica' if trabalho.get('material_da_clinica') else 'Laboratório'),
+                ('Cor', trabalho.get('cor')),
+                ('Próxima consulta', _data_curta(trabalho.get('data_proxima_consulta'))),
+                ('Prazo de entrega', _data_curta(trabalho.get('prazo'))),
+            ],
+            'separador': separador if separador in SEPARADORES_TRABALHO else 'informacao',
+            'url_voltar': reverse('encomenda_detalhe', args=[trabalho['id_encomenda']]),
         }
     )
 
