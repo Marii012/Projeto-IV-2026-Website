@@ -12,16 +12,6 @@
 
 <div class="cfg-page">
 
-    <!-- Mensagens (sucesso ou erro devolvido pela API) -->
-    {% if messages %}
-        <div class="cfg-mensagens">
-            {% for message in messages %}
-                <div class="cfg-mensagem {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
-                    {{ message }}
-                </div>
-            {% endfor %}
-        </div>
-    {% endif %}
 
     <!-- Cabeçalho e separador -->
     <div class="cfg-topbar">
@@ -320,5 +310,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'laboratorio/js/admin/configuracoes.js' %}?v=1"></script>
+<script src="{% static 'laboratorio/js/dashboard/admin/configuracoes.js' %}?v=2"></script>
 {% endblock %}

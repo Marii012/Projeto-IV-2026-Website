@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.messages import get_messages
 from django.core.paginator import Paginator
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -371,10 +372,17 @@ def _encomenda_do_post(post):
         prefixo = f'trabalho_{n}_'
         natureza = texto(prefixo + 'natureza')
         servico = texto(prefixo + 'servico')
+        da_clinica = texto(prefixo + 'origem') == 'clinica'
+        # Físico: o "Material físico". Digital: o "Material da clínica" (só com
+        # origem Clínica, que a BD obriga a ter descrição - ck_material_clinica).
+        if natureza == 'fisico':
+            material = texto(prefixo + 'material') or None
+        else:
+            material = (texto(prefixo + 'material_clinica') or None) if da_clinica else None
         trabalhos.append({
             'e_digital': natureza == 'digital',
-            'material_da_clinica': texto(prefixo + 'origem') == 'clinica',
-            'material_desc': (texto(prefixo + 'material') or None) if natureza == 'fisico' else None,
+            'material_da_clinica': da_clinica,
+            'material_desc': material,
             'material_obs': (texto(prefixo + 'descricao') or None) if natureza == 'fisico' else None,
             'cor': texto(prefixo + 'cor') or None,
             'dentes': texto(prefixo + 'dentes'),
@@ -395,10 +403,44 @@ def _encomenda_do_post(post):
     }
 
 
+# Campos de anexos de cada trabalho no modal "Criar encomenda", por natureza.
+CAMPOS_ANEXOS = {
+    'fisico': ('ficheiros',),
+    'digital': ('stl_zip', 'fotografias'),
+}
+
+
+def _enviar_anexos(request, id_encomenda):
+    """Envia à API os anexos de cada trabalho da encomenda acabada de criar.
+    Os cartões (trabalho_<n>) seguem a ordem em que os trabalhos foram gravados.
+    Devolve (nº de ficheiros guardados, lista de erros)."""
+    numeros = sorted(
+        {int(c.split('_')[1]) for c in request.POST if re.fullmatch(r'trabalho_\d+_natureza', c)}
+    )
+    if not request.FILES or not numeros:
+        return 0, []
+
+    trabalhos = api('GET', f'/encomendas/{id_encomenda}/trabalhos/', request) or []
+    ids = sorted(t['id'] for t in trabalhos)
+
+    guardados, erros = 0, []
+    for n, id_trabalho in zip(numeros, ids):
+        natureza = request.POST.get(f'trabalho_{n}_natureza', '')
+        for categoria in CAMPOS_ANEXOS.get(natureza, ()):
+            for ficheiro in request.FILES.getlist(f'trabalho_{n}_{categoria}'):
+                try:
+                    api('POST', f'/trabalhos/{id_trabalho}/ficheiros/enviar/', request,
+                        json={'categoria': categoria}, ficheiros={'ficheiro': ficheiro})
+                    guardados += 1
+                except ApiError as erro:
+                    erros.append(f'{ficheiro.name}: {erro.detalhe}')
+    return guardados, erros
+
+
 @requer_tipo(1)
 def encomendas_admin(request):
 
-    # CRIAR ENCOMENDA (botão CONFIRMAR do modal). Os anexos ainda não são enviados.
+    # CRIAR ENCOMENDA (botão CONFIRMAR do modal), com os anexos de cada trabalho.
     if request.method == 'POST' and request.POST.get('acao') == 'criar':
         try:
             resposta = api(
@@ -417,6 +459,22 @@ def encomendas_admin(request):
                 )
             else:
                 messages.success(request, f'Encomenda{referencia} criada. Aguarda aprovação.')
+
+            # A encomenda já ficou gravada: um anexo que falhe só dá aviso.
+            if id_encomenda.isdigit():
+                try:
+                    guardados, erros = _enviar_anexos(request, id_encomenda)
+                except ApiError as erro:
+                    guardados, erros = 0, [erro.detalhe]
+                if guardados:
+                    messages.success(
+                        request, f'{guardados} ficheiro{"s" if guardados > 1 else ""} anexado'
+                        f'{"s" if guardados > 1 else ""} à encomenda{referencia}.'
+                    )
+                if erros:
+                    messages.warning(
+                        request, 'Alguns anexos não foram guardados — ' + '; '.join(erros)
+                    )
         except ApiError as erro:
             if erro.status == 401:
                 return _sessao_invalida(request)
@@ -1188,11 +1246,11 @@ def trabalho_detalhe(request, id):
 
     dentes = _dentes(trabalho.get('dentes'))
 
-    for ficheiro in trabalho.get('ficheiros', []):
-        caminho = ficheiro.get('caminho') or ''
-        ficheiro['nome'] = caminho.replace('\\', '/').rsplit('/', 1)[-1] or 'Ficheiro'
-        ficheiro['quando'] = _quando(ficheiro.get('data'))
-        ficheiro['url'] = caminho if caminho.startswith(('http://', 'https://')) else None
+    _preparar_ficheiros(
+        trabalho.get('ficheiros', []),
+        lambda id_ficheiro: reverse('descarregar_ficheiro', args=[trabalho['id'], id_ficheiro]),
+        lambda id_ficheiro: reverse('ver_ficheiro', args=[trabalho['id'], id_ficheiro]),
+    )
 
     for nota in trabalho.get('notas', []):
         nota['quando'] = _quando(nota.get('data'))
@@ -1232,6 +1290,74 @@ def trabalho_detalhe(request, id):
             'url_voltar': reverse('encomenda_detalhe', args=[trabalho['id_encomenda']]),
         }
     )
+
+
+def _descarregar(request, id_ficheiro, url_erro, ver=False):
+    """O site pede o conteúdo do ficheiro à API (que confirma se o utilizador
+    o pode ver) e entrega-o ao browser tal como foi enviado (um ZIP continua
+    a ser um ZIP: é descarregado, não é aberto)."""
+    try:
+        conteudo, tipo, disposicao = api(
+            'GET', f'/ficheiros/{id_ficheiro}/descarregar/', request, bruto=True,
+            params={'ver': '1'} if ver else None,
+        )
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        return redirect(url_erro)
+
+    resposta = HttpResponse(conteudo, content_type=tipo or 'application/octet-stream')
+    resposta['Content-Disposition'] = disposicao or 'attachment'
+    resposta['X-Content-Type-Options'] = 'nosniff'
+    return resposta
+
+
+@requer_tipo(1, 2, 3)
+def descarregar_ficheiro(request, id_trabalho, id_ficheiro):
+    """Ficheiro descarregado a partir da página do trabalho."""
+    return _descarregar(
+        request, id_ficheiro,
+        f"{reverse('trabalho_detalhe', args=[id_trabalho])}?separador=ficheiros",
+    )
+
+
+@requer_tipo(1, 2, 3)
+def ver_ficheiro(request, id_trabalho, id_ficheiro):
+    """PDF ou imagem aberto no browser (num separador novo) para ver."""
+    return _descarregar(
+        request, id_ficheiro,
+        f"{reverse('trabalho_detalhe', args=[id_trabalho])}?separador=ficheiros",
+        ver=True,
+    )
+
+
+# Extensões que o browser consegue mostrar (as mesmas que a API deixa abrir).
+EXTENSOES_PARA_VER = ('pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif')
+
+
+def _preparar_ficheiros(ficheiros, url_descarregar, url_ver=None):
+    """Nome, data e endereços de descarga (e de ver, para PDF e imagens) de
+    cada ficheiro, para os templates."""
+    for ficheiro in ficheiros:
+        caminho = ficheiro.get('caminho') or ''
+        ficheiro['nome'] = caminho.replace('\\', '/').rsplit('/', 1)[-1] or 'Ficheiro'
+        ficheiro['quando'] = _quando(ficheiro.get('data'))
+        ficheiro['externo'] = caminho.startswith(('http://', 'https://'))
+        ficheiro['url'] = caminho if ficheiro['externo'] else url_descarregar(ficheiro['id'])
+        extensao = ficheiro['nome'].rsplit('.', 1)[-1].lower() if '.' in ficheiro['nome'] else ''
+        ficheiro['url_ver'] = (
+            url_ver(ficheiro['id'])
+            if url_ver and not ficheiro['externo'] and extensao in EXTENSOES_PARA_VER
+            else None
+        )
+        if not ficheiro.get('tipo'):
+            ficheiro['tipo'] = {
+                'zip': 'ZIP', 'stl': 'STL', 'pdf': 'PDF', 'jpg': 'Fotografia',
+                'jpeg': 'Fotografia', 'png': 'Fotografia', 'heic': 'Fotografia',
+                'webp': 'Fotografia',
+            }.get(extensao, 'Ficheiro')
+    return ficheiros
 
 
 @requer_tipo(2)

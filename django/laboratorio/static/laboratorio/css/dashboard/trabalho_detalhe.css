@@ -8,11 +8,6 @@
     font-family: 'Outfit', sans-serif;
 }
 
-.trb-mensagens { margin-bottom: 16px; }
-.trb-mensagem { padding: 11px 16px; margin-bottom: 8px; border: 1px solid; font-size: 0.88rem; }
-.trb-mensagem.success { color: #1F6B4A; background: #EAF7F0; border-color: #B9E2CB; }
-.trb-mensagem.error   { color: #8A2B1F; background: #FBEDEA; border-color: #E7C2BA; }
-
 /* Topo */
 .trb-topo {
     padding: 0 0 28px;
@@ -388,6 +383,8 @@
 
 .trb-descarregar:hover { color: #FFFFFF; background: #C9A84C; }
 .trb-descarregar.indisponivel { color: #D8CDB6; border-color: #EFE8DA; background: none; }
+.trb-ver svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.trb-ver + .trb-descarregar { margin-left: -12px; }
 
 /* Notas */
 .trb-notas-topo { display: flex; justify-content: flex-end; padding: 30px 30px 0; }

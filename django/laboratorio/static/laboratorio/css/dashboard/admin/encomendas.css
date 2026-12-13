@@ -1106,32 +1106,3 @@
     border-color: #1A1410;
     border-radius: 3px;
 }
-
-
-/* Mensagens da página (sucesso / erro) */
-.enc-mensagens {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-bottom: 20px;
-}
-
-.enc-mensagem {
-    padding: 12px 16px;
-    color: #1A1410;
-    background: #F7F0DE;
-    border: 1px solid rgba(201, 168, 76, 0.5);
-    font-size: 0.9rem;
-}
-
-.enc-mensagem.success {
-    color: #2F5130;
-    background: #EEF5EC;
-    border-color: #BFD8BA;
-}
-
-.enc-mensagem.error {
-    color: #8A2B1F;
-    background: #FBEDEA;
-    border-color: #E7C2BA;
-}

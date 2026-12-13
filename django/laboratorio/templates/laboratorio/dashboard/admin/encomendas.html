@@ -12,16 +12,6 @@
 
 <div class="enc-page">
 
-    <!-- Mensagens (ex.: "Encomenda criada com sucesso." ou o erro da API) -->
-    {% if messages %}
-        <div class="enc-mensagens">
-            {% for message in messages %}
-                <div class="enc-mensagem {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
-                    {{ message }}
-                </div>
-            {% endfor %}
-        </div>
-    {% endif %}
 
     <!-- Cabeçalho e separador -->
     <div class="enc-topbar">
@@ -440,6 +430,19 @@
 
                 <p class="enc-ajuda">Anexe pelo menos um ficheiro STL/ZIP ou uma fotografia.</p>
 
+                <!-- Só com origem Clínica: a BD obriga a descrever o material que a clínica envia -->
+                <div class="enc-form-group enc-material-clinica" hidden>
+                    <label for="trabalho___N___material_clinica">MATERIAL DA CLÍNICA</label>
+                    <input type="text"
+                           id="trabalho___N___material_clinica"
+                           name="trabalho___N___material_clinica"
+                           maxlength="255"
+                           placeholder="Ex.: impressão, modelo em gesso, registo de mordida..."
+                           autocomplete="off"
+                           required
+                           disabled>
+                </div>
+
             </div>
 
             <div class="enc-form-linha">
@@ -499,8 +502,10 @@
     </article>
 </template>
 
-{# O código do modal fica aqui, na própria página, para funcionar sempre
-   (mesmo que o navegador tenha guardado uma versão antiga do encomendas.js). #}
+{% comment %}
+O código do modal fica aqui, na própria página, para funcionar sempre
+(mesmo que o navegador tenha guardado uma versão antiga do encomendas.js).
+{% endcomment %}
 <script>
 // ==============================================================
 // MODAL "CRIAR ENCOMENDA" (3 passos)
@@ -753,6 +758,8 @@
             } else if (natureza === 'digital') {
                 const stl = nomesFicheiros(trabalho.querySelector('input[name$="_stl_zip"]'));
                 const fotos = nomesFicheiros(trabalho.querySelector('input[name$="_fotografias"]'));
+                const matClinica = trabalho.querySelector('input[name$="_material_clinica"]');
+                if (!matClinica.disabled && matClinica.value.trim()) c.appendChild(el('p', 'enc-resumo-linha', 'Material da clínica: ' + matClinica.value.trim()));
                 if (stl.length) c.appendChild(el('p', 'enc-resumo-linha enc-resumo-suave', 'Ficheiros STL/ZIP: ' + stl.join(', ')));
                 if (fotos.length) c.appendChild(el('p', 'enc-resumo-linha enc-resumo-suave', 'Fotografias: ' + fotos.join(', ')));
             }
@@ -792,13 +799,20 @@
     }
 
     // Mostra só os campos da natureza escolhida (os outros ficam desativados).
+    // No digital, o "Material da clínica" só aparece com a origem Clínica.
     function mostrarNatureza(trabalho) {
         const escolhida = trabalho.querySelector('input[name$="_natureza"]:checked');
+        const origem = trabalho.querySelector('input[name$="_origem"]:checked');
+        const daClinica = !!origem && origem.value === 'clinica';
         trabalho.querySelectorAll('.enc-bloco-natureza').forEach(function (bloco) {
             const ativo = !!escolhida && bloco.dataset.natureza === escolhida.value;
             bloco.hidden = !ativo;
             bloco.querySelectorAll('input, textarea, select').forEach(c => { c.disabled = !ativo; });
         });
+        const grupoClinica = trabalho.querySelector('.enc-material-clinica');
+        const mostrar = !!escolhida && escolhida.value === 'digital' && daClinica;
+        grupoClinica.hidden = !mostrar;
+        grupoClinica.querySelector('input').disabled = !mostrar;
     }
 
     function renumerarTrabalhos() {
@@ -927,7 +941,7 @@
     listaTrabalhos.addEventListener('change', function (e) {
         const trabalho = e.target.closest('.enc-trabalho');
         if (!trabalho) return;
-        if (e.target.name && e.target.name.endsWith('_natureza')) mostrarNatureza(trabalho);
+        if (e.target.name && /_(natureza|origem)$/.test(e.target.name)) mostrarNatureza(trabalho);
         if (e.target.type === 'file') juntarAnexos(e.target);
         atualizarBotoes();
     });
@@ -957,7 +971,7 @@
     btnSeguinte.addEventListener('click', function () {
         if (!passoValido(passoAtual)) {
             mostrarErro(passoAtual === 2
-                ? 'Em cada trabalho escolhe a natureza, a origem do material e os dentes (no digital, anexa pelo menos um ficheiro).'
+                ? 'Em cada trabalho escolhe a natureza, a origem do material e os dentes (no digital, anexa pelo menos um ficheiro; com origem Clínica, descreve o material).'
                 : 'Preenche todos os campos deste passo.');
             return;
         }
@@ -966,9 +980,8 @@
             return;
         }
 
-        // CONFIRMAR: envia o formulário ao site, que pede à API para gravar.
-        // Os anexos ainda não são guardados, por isso não seguem no pedido.
-        modal.querySelectorAll('input[type="file"]').forEach(f => { f.disabled = true; });
+        // CONFIRMAR: envia o formulário (com os anexos) ao site, que pede à API
+        // para gravar a encomenda e depois os ficheiros de cada trabalho.
         btnSeguinte.disabled = true;
         btnAnterior.disabled = true;
         btnSeguinte.textContent = 'A GRAVAR...';
@@ -998,5 +1011,5 @@
 
 
 {% block extra_js %}
-<script src="{% static 'laboratorio/js/admin/encomendas.js' %}?v=4"></script>
+<script src="{% static 'laboratorio/js/dashboard/admin/encomendas.js' %}?v=5"></script>
 {% endblock %}

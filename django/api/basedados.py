@@ -1,9 +1,13 @@
 """Todo o acesso à base de dados (SQL) do projeto, num só ficheiro."""
+import os
 import re
 import secrets
 import string
+import uuid
 from datetime import datetime, timedelta
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
@@ -3202,13 +3206,18 @@ def obter_trabalho_detalhe(id_trabalho):
             SELECT f.id, f.caminho, f.versao, f.visivel_cliente, f.data, tf.descricao
             FROM ficheiro f
             LEFT JOIN tipo_ficheiro tf ON tf.id = f.id_tipo_ficheiro
-            WHERE f.id_encomenda = %s
+            WHERE (f.id_encomenda = %s
+                   -- anexos guardados pelo site: o trabalho vem no caminho
+                   AND (f.caminho NOT LIKE 'encomendas/%%/trabalho\\_%%'
+                        OR f.caminho LIKE %s))
                OR f.id_nota IN (
                       SELECT n.id FROM nota n
                       JOIN execucao_etapa x ON x.id = n.id_execucao_etapa
                       WHERE x.id_pedido_trabalho = %s)
             ORDER BY f.data DESC, f.id DESC
-        """, [trabalho['id_encomenda'], id_trabalho])
+        """, [trabalho['id_encomenda'],
+              f"encomendas/{trabalho['id_encomenda']}/trabalho\\_{id_trabalho}/%",
+              id_trabalho])
         trabalho['ficheiros'] = [
             {'id': f[0], 'caminho': f[1], 'versao': f[2], 'visivel_cliente': f[3],
              'data': f[4], 'tipo': f[5]}
@@ -3280,3 +3289,147 @@ def criar_nota_trabalho(id_trabalho, texto, visivel_cliente, id_autor):
               None if id_execucao else id_encomenda,
               id_execucao, id_autor])
         return cursor.fetchone()[0]
+
+
+# ==============================================================
+# FICHEIROS DOS TRABALHOS (anexos do criar encomenda)
+# ==============================================================
+# A tabela ficheiro guarda o caminho; o conteúdo fica em disco, na pasta
+# media/ficheiros do projeto (a pasta media/ já está no .gitignore).
+# Como a tabela não tem coluna para o trabalho, o trabalho fica no caminho:
+#     encomendas/<id encomenda>/trabalho_<id trabalho>/<código>/<nome>
+
+PASTA_FICHEIROS = Path(settings.BASE_DIR) / 'media' / 'ficheiros'
+
+TAMANHO_MAXIMO_FICHEIRO = 50 * 1024 * 1024      # 50 MB
+
+EXTENSOES_FICHEIRO = {
+    'stl_zip': {'.stl', '.zip'},
+    'fotografias': {'.jpg', '.jpeg', '.png', '.heic', '.webp', '.gif', '.heif'},
+    'ficheiros': {'.stl', '.zip', '.jpg', '.jpeg', '.png', '.heic', '.webp', '.gif', '.heif',
+                  '.pdf', '.obj', '.ply', '.dcm'},
+}
+
+EXTENSOES_FOTOGRAFIA = EXTENSOES_FICHEIRO['fotografias']
+
+
+def _nome_seguro(nome):
+    """Só o nome (sem pastas), sem caracteres estranhos e com tamanho limitado."""
+    nome = Path(str(nome or '').replace('\\', '/')).name.strip()
+    nome = re.sub(r'[^\w.\- ()]', '_', nome).strip(' .')
+    raiz, extensao = os.path.splitext(nome)
+    return (raiz[:100] or 'ficheiro') + extensao[:10].lower()
+
+
+def _id_tipo_ficheiro(cursor, extensao):
+    """Escolhe o tipo de ficheiro (tabela tipo_ficheiro) pela extensão.
+    Se nenhum tipo servir, fica sem tipo."""
+    if extensao in EXTENSOES_FOTOGRAFIA:
+        padroes = ['%foto%', '%imag%']
+    elif extensao == '.stl':
+        padroes = ['%stl%']
+    elif extensao == '.zip':
+        padroes = ['%zip%']          # um ZIP fica ZIP (nunca é aberto nem convertido)
+    elif extensao == '.pdf':
+        padroes = ['%pdf%', '%document%']
+    else:
+        return None
+    for padrao in padroes:
+        cursor.execute(
+            "SELECT id FROM tipo_ficheiro WHERE descricao ILIKE %s ORDER BY id LIMIT 1",
+            [padrao]
+        )
+        linha = cursor.fetchone()
+        if linha:
+            return linha[0]
+    return None
+
+
+def _id_estado_ficheiro(cursor):
+    """Estado de um ficheiro acabado de enviar: "Ativo" (a BD obriga a ter estado)."""
+    cursor.execute(
+        "SELECT id FROM estado WHERE lower(descricao) IN ('ativo', 'ativa') ORDER BY id LIMIT 1"
+    )
+    linha = cursor.fetchone()
+    return linha[0] if linha else ESTADO_ATIVO
+
+
+def guardar_ficheiro_trabalho(id_trabalho, ficheiro, categoria, id_utilizador):
+    """Grava em disco um ficheiro enviado (UploadedFile do Django) e regista-o
+    na tabela ficheiro, ligado à encomenda do trabalho. Devolve o id."""
+    if categoria not in EXTENSOES_FICHEIRO:
+        raise ValueError('Tipo de anexo inválido.')
+
+    nome = _nome_seguro(getattr(ficheiro, 'name', ''))
+    extensao = os.path.splitext(nome)[1]
+    if extensao not in EXTENSOES_FICHEIRO[categoria]:
+        raise ValueError(f'O ficheiro {nome} não é de um tipo aceite.')
+    if ficheiro.size > TAMANHO_MAXIMO_FICHEIRO:
+        raise ValueError(f'O ficheiro {nome} ultrapassa os 50 MB.')
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT id_encomenda FROM pedido_trabalho WHERE id = %s", [id_trabalho])
+        linha = cursor.fetchone()
+    if linha is None:
+        raise LookupError('Trabalho não encontrado.')
+    id_encomenda = linha[0]
+
+    relativo = (Path('encomendas') / str(id_encomenda) / f'trabalho_{id_trabalho}'
+                / uuid.uuid4().hex[:12] / nome)
+    destino = PASTA_FICHEIROS / relativo
+    destino.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(destino, 'wb') as saida:
+        for bocado in ficheiro.chunks():
+            saida.write(bocado)
+
+    try:
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("""
+                INSERT INTO ficheiro (caminho, versao, visivel_cliente, id_encomenda,
+                                      id_nota, id_enviado_por, id_tipo_ficheiro, id_estado)
+                VALUES (%s, 1, TRUE, %s, NULL, %s, %s, %s)
+                RETURNING id
+            """, [relativo.as_posix(), id_encomenda, id_utilizador,
+                  _id_tipo_ficheiro(cursor, extensao), _id_estado_ficheiro(cursor)])
+            return cursor.fetchone()[0]
+    except Exception:
+        # Se a BD recusar, nem o ficheiro nem a pasta dele ficam no disco.
+        destino.unlink(missing_ok=True)
+        try:
+            destino.parent.rmdir()
+        except OSError:
+            pass
+        raise
+
+
+def obter_ficheiro_para_descarregar(id_ficheiro):
+    """Dados para descarregar um ficheiro: caminho no disco (ou endereço),
+    nome, se o cliente o pode ver e o cliente da encomenda. None se não existir."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT f.caminho, f.visivel_cliente, en.id_cliente
+            FROM ficheiro f
+            LEFT JOIN encomenda en ON en.id = f.id_encomenda
+            WHERE f.id = %s
+        """, [id_ficheiro])
+        linha = cursor.fetchone()
+    if linha is None:
+        return None
+
+    caminho = linha[0] or ''
+    dados = {
+        'nome': _nome_seguro(caminho),
+        'visivel_cliente': linha[1],
+        'id_cliente': linha[2],
+        'endereco': caminho if caminho.startswith(('http://', 'https://')) else None,
+        'caminho_disco': None,
+    }
+    if not dados['endereco']:
+        pasta = PASTA_FICHEIROS.resolve()
+        completo = (pasta / caminho).resolve()
+        # Nunca sai da pasta dos ficheiros (nada de "../").
+        if completo.is_relative_to(pasta) and completo.is_file():
+            dados['caminho_disco'] = completo
+    return dados
+

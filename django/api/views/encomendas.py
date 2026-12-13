@@ -232,6 +232,9 @@ def validar_dados_encomenda(dados, trabalhos, validar_cliente=True):
             raise ValueError(f'O trabalho {i} não é válido.')
         if not (trabalho.get('dentes') or '').strip():
             raise ValueError(f'Escolhe os dentes do trabalho {i}.')
+        # Regra da BD (ck_material_clinica): material da clínica tem de ser descrito.
+        if trabalho.get('material_da_clinica') and not (trabalho.get('material_desc') or '').strip():
+            raise ValueError(f'No trabalho {i} o material vem da clínica: descreve o material.')
 
 
 @api_view(['POST'])

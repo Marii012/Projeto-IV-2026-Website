@@ -5,22 +5,13 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/trabalho_detalhe.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/trabalho_detalhe.css' %}?v=4">
 {% endblock %}
 
 {% block content %}
 
 <div class="trb-page">
 
-    {% if messages %}
-        <div class="trb-mensagens">
-            {% for message in messages %}
-                <div class="trb-mensagem {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
-                    {{ message }}
-                </div>
-            {% endfor %}
-        </div>
-    {% endif %}
 
     <!-- Topo -->
     <header class="trb-topo">
@@ -219,8 +210,13 @@
                                 <strong>{{ ficheiro.nome }}</strong>
                                 <small>{{ ficheiro.tipo|default:"Ficheiro" }}{% if ficheiro.quando %} · {{ ficheiro.quando }}{% endif %}{% if ficheiro.versao %} · v{{ ficheiro.versao }}{% endif %}</small>
                             </div>
+                            {% if ficheiro.url_ver %}
+                                <a href="{{ ficheiro.url_ver }}" class="trb-descarregar trb-ver" target="_blank" rel="noopener" aria-label="Abrir {{ ficheiro.nome }}" title="Abrir para ver">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                                </a>
+                            {% endif %}
                             {% if ficheiro.url %}
-                                <a href="{{ ficheiro.url }}" class="trb-descarregar" target="_blank" rel="noopener" download aria-label="Descarregar {{ ficheiro.nome }}">↓</a>
+                                <a href="{{ ficheiro.url }}" class="trb-descarregar"{% if ficheiro.externo %} target="_blank" rel="noopener"{% endif %} download aria-label="Descarregar {{ ficheiro.nome }}" title="Descarregar">↓</a>
                             {% else %}
                                 <span class="trb-descarregar indisponivel" title="Ficheiro não disponível para descarregar" aria-hidden="true">↓</span>
                             {% endif %}

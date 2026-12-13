@@ -1,5 +1,7 @@
-from django.http import Http404
-from rest_framework.decorators import api_view, permission_classes
+from django.db import DatabaseError
+from django.http import FileResponse, Http404
+from rest_framework.decorators import api_view, parser_classes, permission_classes
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -7,6 +9,8 @@ from api.basedados import (
     TIPO_CLIENTE,
     assumir_etapa,
     criar_nota_trabalho,
+    guardar_ficheiro_trabalho,
+    obter_ficheiro_para_descarregar,
     obter_id_cliente_por_utilizador,
     obter_trabalho_detalhe,
     colocar_em_espera,
@@ -249,3 +253,79 @@ def criar_nota(request, id):
         return Response({'erro': str(erro)}, status=400)
 
     return Response({'mensagem': 'Nota criada com sucesso.', 'id': id_nota}, status=201)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser])     # só esta rota recebe ficheiros (o resto da API é JSON)
+def enviar_ficheiro(request, id):
+    """Anexo de um trabalho (do criar encomenda): grava o ficheiro e regista-o
+    na tabela ficheiro. Admin e colaboradores; o cliente só nos seus trabalhos."""
+    trabalho = obter_trabalho_detalhe(id)
+    if trabalho is None:
+        return Response({'erro': 'Trabalho não encontrado.'}, status=404)
+
+    if request.user.tipo_utilizador == TIPO_CLIENTE:
+        if trabalho['id_cliente'] != obter_id_cliente_por_utilizador(request.user.id):
+            return Response({'erro': 'Trabalho não encontrado.'}, status=404)
+    elif request.user.tipo_utilizador not in [1, 2]:
+        return Response({'erro': 'Não tens permissões para anexar ficheiros.'}, status=403)
+
+    ficheiro = request.FILES.get('ficheiro')
+    if ficheiro is None:
+        return Response({'erro': 'Escolhe o ficheiro a anexar.'}, status=400)
+
+    try:
+        id_ficheiro = guardar_ficheiro_trabalho(
+            id, ficheiro, request.data.get('categoria', 'ficheiros'), request.user.id
+        )
+    except LookupError as erro:
+        return Response({'erro': str(erro)}, status=404)
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+    except DatabaseError as erro:
+        return Response({
+            'erro': 'Não foi possível guardar o ficheiro: ' + str(erro).split('\n')[0]
+        }, status=400)
+
+    return Response({'mensagem': 'Ficheiro guardado.', 'id': id_ficheiro}, status=201)
+
+
+# Tipos que o browser pode abrir para ver (?ver=1). Os outros (STL, ZIP,
+# HEIC...) são sempre descarregados.
+TIPOS_PARA_VER = {
+    '.pdf': 'application/pdf',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+    '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
+}
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def descarregar_ficheiro(request, id):
+    """Devolve o conteúdo de um ficheiro. O cliente só descarrega os ficheiros
+    das suas encomendas que estão visíveis para ele. Com ?ver=1, PDF e imagens
+    abrem no browser em vez de serem descarregados."""
+    ficheiro = obter_ficheiro_para_descarregar(id)
+    nao_encontrado = Response({'erro': 'Ficheiro não encontrado.'}, status=404)
+    if ficheiro is None:
+        return nao_encontrado
+
+    if request.user.tipo_utilizador == TIPO_CLIENTE:
+        if (not ficheiro['visivel_cliente']
+                or ficheiro['id_cliente'] != obter_id_cliente_por_utilizador(request.user.id)):
+            return nao_encontrado
+
+    if ficheiro['caminho_disco'] is None:
+        return Response({'erro': 'O ficheiro já não está disponível no servidor.'}, status=404)
+
+    extensao = ficheiro['caminho_disco'].suffix.lower()
+    ver = request.query_params.get('ver') == '1' and extensao in TIPOS_PARA_VER
+    resposta = FileResponse(
+        open(ficheiro['caminho_disco'], 'rb'),
+        as_attachment=not ver,
+        filename=ficheiro['nome'],
+        content_type=TIPOS_PARA_VER[extensao] if ver else None,
+    )
+    resposta['X-Content-Type-Options'] = 'nosniff'
+    return resposta
