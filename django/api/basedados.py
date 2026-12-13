@@ -129,6 +129,53 @@ def inserir_cliente(nome, nif, telefone, data_aprovacao, id_utilizador):
 
         return resultado[0]
 
+def obter_ou_criar_cliente_nao_registado(nome, nif, telefone):
+    """Cliente de uma encomenda feita para quem não tem conta: fica na tabela
+    cliente sem data de aprovação nem utilizador (não é um utilizador).
+    O NIF é opcional. Se já houver um cliente não registado com o mesmo NIF,
+    a encomenda fica nesse mesmo cliente (mesmo id); sem NIF cria-se sempre
+    um novo. O NIF de um cliente com conta não pode ser usado aqui.
+    Devolve o id do cliente."""
+    nome = (nome or '').strip()
+    nif = (nif or '').strip() or None
+    telefone = (telefone or '').strip() or None
+
+    if not nome:
+        raise ValueError("Indica o nome do cliente não registado.")
+    if len(nome) > 120:
+        raise ValueError("O nome não pode ultrapassar 120 caracteres.")
+    if nif is not None and not (len(nif) == 9 and nif.isdigit()):
+        raise ValueError("O NIF do cliente não registado deve ter 9 algarismos.")
+    if telefone and len(telefone) > 20:
+        raise ValueError("O telefone não pode ultrapassar 20 caracteres.")
+
+    with connection.cursor() as cursor:
+        if nif is not None:
+            cursor.execute("""
+                SELECT id, id_utilizador
+                FROM cliente
+                WHERE nif = %s
+                ORDER BY (id_utilizador IS NOT NULL) DESC, id
+                LIMIT 1
+            """, [nif])
+            existente = cursor.fetchone()
+            if existente:
+                if existente[1] is not None:
+                    raise ValueError(
+                        "Já existe um cliente registado com este NIF: escolhe-o na lista de clientes."
+                    )
+                # Mesmo NIF de um cliente não registado: usa-se o mesmo id.
+                return existente[0]
+
+        cursor.execute("""
+            INSERT INTO cliente
+                (nome, nif, telefone, data_aprovacao, id_utilizador)
+            VALUES (%s, %s, %s, NULL, NULL)
+            RETURNING id
+        """, [nome, nif, telefone])
+        return cursor.fetchone()[0]
+
+
 def atualizar_cliente(id, nome, nif, telefone, data_aprovacao, id_utilizador):
     if len(nome) > 120:
         raise ValueError("O nome não pode ultrapassar 120 caracteres.")
@@ -1298,6 +1345,16 @@ def assumir_etapa(id_trabalho, id_etapa, id_utilizador):
     return cursor.fetchone()
 
 
+def obter_trabalho_da_execucao(id_execucao):
+    """Id do trabalho (pedido_trabalho) de uma execução de etapa, ou None."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT id_pedido_trabalho FROM execucao_etapa WHERE id = %s", [id_execucao]
+        )
+        linha = cursor.fetchone()
+    return linha[0] if linha else None
+
+
 def colocar_em_prova(id_trabalho, id_utilizador):
     with connection.cursor() as cursor:
         cursor.execute("""
@@ -2150,8 +2207,13 @@ def validar_moradas(moradas):
 # ==============================================================
 
 def nif_existe(nif):
+    """True se o NIF já é de um cliente com conta. Os clientes não registados
+    (sem utilizador) podem repetir NIFs e não contam."""
     with connection.cursor() as cursor:
-        cursor.execute("SELECT 1 FROM cliente WHERE nif = %s LIMIT 1", [nif])
+        cursor.execute(
+            "SELECT 1 FROM cliente WHERE nif = %s AND id_utilizador IS NOT NULL LIMIT 1",
+            [nif]
+        )
         return cursor.fetchone() is not None
 
 
@@ -2584,6 +2646,21 @@ def listar_clientes_painel(pesquisa):
     ]
 
 
+def listar_colaboradores_ativos():
+    """Colaboradores com a conta Ativa: [{'id', 'nome'}] (id do utilizador),
+    para o administrador encaminhar etapas."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT u.id, u.nome
+            FROM utilizador u
+            JOIN estado e ON e.id = u.id_estado
+            WHERE u.id_tipo_utilizador = 2
+              AND LOWER(e.descricao) = 'ativo'
+            ORDER BY u.nome, u.id
+        """)
+        return [{'id': linha[0], 'nome': linha[1]} for linha in cursor.fetchall()]
+
+
 def listar_colaboradores_painel(pesquisa):
     padrao = _padrao(pesquisa)
 
@@ -2627,10 +2704,12 @@ def listar_estados_painel():
 
 
 def nif_existe_outro(nif, id_cliente):
-    """True se o NIF já pertence a um cliente diferente de id_cliente."""
+    """True se o NIF já pertence a outro cliente com conta (os clientes não
+    registados não contam)."""
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT 1 FROM cliente WHERE nif = %s AND id <> %s LIMIT 1",
+            "SELECT 1 FROM cliente WHERE nif = %s AND id <> %s"
+            " AND id_utilizador IS NOT NULL LIMIT 1",
             [nif, id_cliente]
         )
         return cursor.fetchone() is not None
@@ -3158,7 +3237,7 @@ def obter_trabalho_detalhe(id_trabalho):
         # Etapas do serviço, cada uma com a sua execução mais recente.
         cursor.execute("""
             SELECT et.id, et.designacao, et.ordem, et.e_administrativa,
-                   ex.id, ex.data_inicio, ex.data_fim, u.nome
+                   ex.id, ex.data_inicio, ex.data_fim, u.nome, ex.id_colaborador
             FROM etapa et
             LEFT JOIN LATERAL (
                 SELECT x.id, x.data_inicio, x.data_fim, x.id_colaborador
@@ -3181,6 +3260,7 @@ def obter_trabalho_detalhe(id_trabalho):
                 'data_inicio': e[5],
                 'data_fim': e[6],
                 'responsavel': e[7],
+                'id_responsavel': e[8],
             }
             for e in cursor.fetchall()
         ]

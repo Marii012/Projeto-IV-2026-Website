@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/trabalho_detalhe.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/trabalho_detalhe.css' %}?v=8">
 {% endblock %}
 
 {% block content %}
@@ -71,26 +71,45 @@
                             <strong>{{ atual.designacao }} <span class="trb-tipo-etapa">{{ atual.tipo }}</span></strong>
                             <small>{{ atual.descricao }}</small>
                             {% if atual.outras %}<small class="trb-outras">{{ atual.outras }}</small>{% endif %}
+                            {% if pode_mexer and com_outra_pessoa %}
+                                <small class="trb-com-outra-pessoa"><i class="bi bi-lock" aria-hidden="true"></i> {{ com_outra_pessoa }}</small>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
 
                 {% if pode_mexer %}
+                    <!-- Com uma etapa em curso com outra pessoa, os botões ficam bloqueados -->
                     <div class="trb-acoes">
                         <button type="button" class="trb-btn trb-btn-espera" data-bs-toggle="modal" data-bs-target="#modalEspera"
-                                {% if em_espera %}disabled title="O trabalho já está em espera"{% endif %}>
+                                {% if com_outra_pessoa %}disabled title="{{ com_outra_pessoa }}"{% elif em_espera %}disabled title="O trabalho já está em espera"{% endif %}>
                             EM ESPERA
                         </button>
 
-                        <button type="button" class="trb-btn trb-btn-assumir" data-bs-toggle="modal" data-bs-target="#modalAssumir"
-                                {% if not etapas_assumiveis %}disabled title="Não há etapas que se possam assumir agora"{% endif %}>
-                            {% if em_espera %}RETOMAR ETAPA{% else %}ASSUMIR ETAPA{% endif %}
-                        </button>
+                        <!-- O mesmo botão assume a etapa e, depois de assumida, conclui-a -->
+                        {% if etapas_em_curso and not em_espera %}
+                            <button type="button" class="trb-btn trb-btn-assumir" data-bs-toggle="modal" data-bs-target="#modalConcluirEtapa">
+                                CONCLUIR ETAPA
+                            </button>
+                        {% elif ha_etapas_em_curso and not em_espera %}
+                            <button type="button" class="trb-btn trb-btn-assumir" disabled title="{{ com_outra_pessoa }}">
+                                CONCLUIR ETAPA
+                            </button>
+                        {% else %}
+                            <button type="button" class="trb-btn trb-btn-assumir" data-bs-toggle="modal" data-bs-target="#modalAssumir"
+                                    {% if com_outra_pessoa %}disabled title="{{ com_outra_pessoa }}"{% elif not etapas_assumiveis %}disabled title="Não há etapas que se possam assumir agora"{% endif %}>
+                                {% if em_espera %}RETOMAR ETAPA{% else %}ASSUMIR ETAPA{% endif %}
+                            </button>
+                        {% endif %}
 
-                        <button type="button" class="trb-btn trb-btn-concluir" data-bs-toggle="modal" data-bs-target="#modalConcluirEtapa"
-                                {% if not etapas_em_curso or em_espera %}disabled title="Primeiro é preciso assumir uma etapa"{% endif %}>
-                            CONCLUIR
-                        </button>
+                        <!-- Conclui o trabalho todo (as etapas em curso ficam concluídas) -->
+                        <form method="POST" class="trb-acao-form"
+                              data-confirmar="{% if etapas_por_concluir %}Ainda {{ etapas_por_concluir|pluralize:"falta,faltam" }} {{ etapas_por_concluir }} etapa{{ etapas_por_concluir|pluralize }} por concluir. Dar o trabalho {{ trabalho.referencia }} como concluído na mesma?{% else %}Dar o trabalho {{ trabalho.referencia }} como concluído?{% endif %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="acao" value="concluir_trabalho">
+                            <button type="submit" class="trb-btn trb-btn-concluir"
+                                    {% if com_outra_pessoa %}disabled title="{{ com_outra_pessoa }}"{% endif %}>CONCLUIR TRABALHO</button>
+                        </form>
                     </div>
                 {% endif %}
             </section>
@@ -275,6 +294,36 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
             </div>
             <div class="modal-body">
+                {% if e_admin %}
+                    <!-- Administrador: assumir a etapa ou encaminhá-la para um colaborador -->
+                    <fieldset class="trb-campo trb-destino">
+                        <legend class="trb-campo-titulo">QUEM FICA COM A ETAPA</legend>
+                        <div class="trb-opcoes">
+                            <label class="trb-opcao">
+                                <input type="radio" name="destino" value="eu" checked>
+                                <span>ASSUMIR EU</span>
+                            </label>
+                            <label class="trb-opcao">
+                                <input type="radio" name="destino" value="colaborador" {% if not colaboradores %}disabled{% endif %}>
+                                <span>ENCAMINHAR PARA COLABORADOR</span>
+                            </label>
+                        </div>
+                        {% if not colaboradores %}
+                            <p class="trb-modal-ajuda trb-modal-ajuda-baixo">Não há colaboradores ativos para encaminhar.</p>
+                        {% endif %}
+                    </fieldset>
+
+                    <label class="trb-campo trb-campo-colaborador" hidden>
+                        <span class="trb-campo-titulo">COLABORADOR</span>
+                        <select name="id_colaborador" required disabled>
+                            <option value="">Seleccionar colaborador...</option>
+                            {% for colaborador in colaboradores %}
+                                <option value="{{ colaborador.id }}">{{ colaborador.nome }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                {% endif %}
+
                 <label class="trb-campo">
                     <span class="trb-campo-titulo">ETAPA A ASSUMIR</span>
                     <select name="id_etapa" required>
@@ -287,12 +336,12 @@
                         {% endfor %}
                     </select>
                 </label>
-                <p class="trb-modal-ajuda trb-modal-ajuda-baixo">A etapa selecionada ficará atribuída a {{ nome_utilizador }}.</p>
+                <p class="trb-modal-ajuda trb-modal-ajuda-baixo trb-ajuda-destino" data-eu="{{ nome_utilizador }}">A etapa selecionada ficará atribuída a <strong>{{ nome_utilizador }}</strong>.</p>
                 <p class="trb-regra">As etapas administrativas seguem a ordem. As de produção podem ser feitas em qualquer ordem, depois das administrativas anteriores.</p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="trb-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
-                <button type="submit" class="trb-btn-confirmar">{% if em_espera %}RETOMAR ETAPA{% else %}ASSUMIR ETAPA{% endif %}</button>
+                <button type="submit" class="trb-btn-confirmar" data-texto-eu="{% if em_espera %}RETOMAR ETAPA{% else %}ASSUMIR ETAPA{% endif %}">{% if em_espera %}RETOMAR ETAPA{% else %}ASSUMIR ETAPA{% endif %}</button>
             </div>
         </form>
     </div>
@@ -323,6 +372,48 @@
                     </select>
                 </label>
                 <p class="trb-modal-ajuda trb-modal-ajuda-baixo">A etapa selecionada fica concluída com a data e hora de agora.</p>
+
+                <!-- Concluir e encaminhar: a etapa seguinte fica logo para um colaborador -->
+                <fieldset class="trb-campo trb-destino trb-destino-concluir">
+                    <legend class="trb-campo-titulo">DEPOIS DE CONCLUIR</legend>
+                    <div class="trb-opcoes">
+                        <label class="trb-opcao">
+                            <input type="radio" name="destino" value="nenhum" checked>
+                            <span>SÓ CONCLUIR</span>
+                        </label>
+                        <label class="trb-opcao">
+                            <input type="radio" name="destino" value="colaborador" {% if not colaboradores or not etapas_seguintes %}disabled{% endif %}>
+                            <span>ENCAMINHAR ETAPA SEGUINTE</span>
+                        </label>
+                    </div>
+                    {% if not etapas_seguintes %}
+                        <p class="trb-modal-ajuda trb-modal-ajuda-baixo">Não há mais etapas por começar para encaminhar.</p>
+                    {% elif not colaboradores %}
+                        <p class="trb-modal-ajuda trb-modal-ajuda-baixo">Não há outros colaboradores ativos para encaminhar.</p>
+                    {% endif %}
+                </fieldset>
+
+                <div class="trb-encaminhar" hidden>
+                    <label class="trb-campo trb-campo-colaborador">
+                        <span class="trb-campo-titulo">COLABORADOR</span>
+                        <select name="id_colaborador" required disabled>
+                            <option value="">Seleccionar colaborador...</option>
+                            {% for colaborador in colaboradores %}
+                                <option value="{{ colaborador.id }}">{{ colaborador.nome }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+
+                    <label class="trb-campo">
+                        <span class="trb-campo-titulo">ETAPA SEGUINTE</span>
+                        <select name="id_etapa_seguinte" required disabled>
+                            {% for etapa in etapas_seguintes %}
+                                <option value="{{ etapa.id }}">{{ etapa.ordem }}. {{ etapa.designacao }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <p class="trb-modal-ajuda trb-modal-ajuda-baixo">A etapa seguinte tem de poder começar depois desta: as administrativas seguem a ordem.</p>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="trb-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
@@ -397,7 +488,7 @@
 {% if pode_mexer %}
 <!-- Confirmação -->
 <div class="modal fade" id="modalConfirmarTrabalho" tabindex="-1" aria-labelledby="tituloConfirmarTrabalho" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content trb-modal">
             <div class="modal-header">
                 <h5 class="modal-title" id="tituloConfirmarTrabalho">Tem a certeza?</h5>
@@ -443,6 +534,62 @@
             modalNota.querySelector('.modal-title').textContent = tipo === 'externa' ? 'Nota externa' : 'Nota interna';
             modalNota.querySelectorAll('[data-ajuda]').forEach(function (p) { p.hidden = p.dataset.ajuda !== tipo; });
         });
+    }
+
+    // Assumir etapa (administrador): "Assumir eu" ou "Encaminhar para colaborador".
+    var modalAssumir = document.getElementById('modalAssumir');
+    if (modalAssumir && modalAssumir.querySelector('input[name="destino"]')) {
+        var campoColaborador = modalAssumir.querySelector('.trb-campo-colaborador');
+        var selColaborador = campoColaborador.querySelector('select');
+        var ajudaDestino = modalAssumir.querySelector('.trb-ajuda-destino');
+        var botaoAssumir = modalAssumir.querySelector('.trb-btn-confirmar');
+
+        function atualizarDestino() {
+            var encaminhar = modalAssumir.querySelector('input[name="destino"]:checked').value === 'colaborador';
+            campoColaborador.hidden = !encaminhar;
+            selColaborador.disabled = !encaminhar;
+            var opcao = selColaborador.options[selColaborador.selectedIndex];
+            var quem = encaminhar ? (opcao && opcao.value ? opcao.textContent.trim() : '') : ajudaDestino.dataset.eu;
+            if (quem) {
+                var nome = document.createElement('strong');
+                nome.textContent = quem;
+                ajudaDestino.textContent = 'A etapa selecionada ficará atribuída a ';
+                ajudaDestino.append(nome, '.');
+            } else {
+                ajudaDestino.textContent = 'Escolhe o colaborador que vai ficar com a etapa.';
+            }
+            botaoAssumir.textContent = encaminhar ? 'ENCAMINHAR ETAPA' : botaoAssumir.dataset.textoEu;
+        }
+
+        modalAssumir.addEventListener('change', atualizarDestino);
+        modalAssumir.addEventListener('show.bs.modal', function () {
+            modalAssumir.querySelector('input[name="destino"][value="eu"]').checked = true;
+            selColaborador.value = '';
+            atualizarDestino();
+        });
+        atualizarDestino();
+    }
+
+    // Concluir etapa: "Só concluir" ou "Encaminhar etapa seguinte" para um colaborador.
+    var modalConcluir = document.getElementById('modalConcluirEtapa');
+    if (modalConcluir) {
+        var blocoEncaminhar = modalConcluir.querySelector('.trb-encaminhar');
+        var botaoConcluir = modalConcluir.querySelector('.trb-btn-concluir-modal');
+
+        function atualizarConcluir() {
+            var encaminhar = modalConcluir.querySelector('input[name="destino"]:checked').value === 'colaborador';
+            blocoEncaminhar.hidden = !encaminhar;
+            blocoEncaminhar.querySelectorAll('select').forEach(function (s) { s.disabled = !encaminhar; });
+            botaoConcluir.textContent = encaminhar ? 'CONCLUIR E ENCAMINHAR' : 'CONCLUIR ETAPA';
+        }
+
+        modalConcluir.addEventListener('change', atualizarConcluir);
+        modalConcluir.addEventListener('show.bs.modal', function () {
+            modalConcluir.querySelector('input[name="destino"][value="nenhum"]').checked = true;
+            modalConcluir.querySelector('select[name="id_colaborador"]').value = '';
+            atualizarConcluir();
+        });
+        atualizarConcluir();
     }
 
     // Formulários que pedem confirmação antes de enviar.

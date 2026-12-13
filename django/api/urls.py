@@ -17,6 +17,7 @@ urlpatterns = [
     path('utilizadores/painel/', utilizadores.painel, name='api_utilizadores_painel'),
     path('utilizadores/admin/', utilizadores.criar_admin, name='api_criar_utilizador_admin'),
     path('utilizadores/pendentes/', utilizadores.pendentes, name='api_contas_pendentes'),
+    path('colaboradores/ativos/', utilizadores.colaboradores_ativos, name='api_colaboradores_ativos'),
     path('utilizadores/<int:id>/decidir/', utilizadores.decidir, name='api_decidir_conta'),
     path('utilizadores/<int:id>/detalhe/', utilizadores.detalhe_admin, name='api_detalhe_utilizador_admin'),
     path('utilizadores/<int:id>/editar/', utilizadores.editar_admin, name='api_editar_utilizador_admin'),

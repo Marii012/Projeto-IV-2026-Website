@@ -191,7 +191,7 @@
     stroke-linejoin: round;
 }
 
-.trb-acoes { display: flex; flex-direction: column; gap: 10px; width: 240px; }
+.trb-acoes { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; width: 240px; }
 .trb-acoes form { margin: 0; }
 
 .trb-btn {
@@ -203,6 +203,7 @@
     font-size: 0.85rem;
     font-weight: 600;
     letter-spacing: 0.1em;
+    white-space: nowrap;
 }
 
 .trb-btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -272,6 +273,8 @@
 }
 
 .trb-outras { color: #B8913A !important; }
+.trb-com-outra-pessoa { margin-top: 6px; color: #8A5A12 !important; font-weight: 500; }
+.trb-com-outra-pessoa .bi { margin-right: 4px; }
 
 /* Separadores */
 .trb-tabs {
@@ -463,6 +466,35 @@
 
 .trb-campo select:focus { border-color: #C9A84C; box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.15); }
 .trb-modal-ajuda-baixo { margin: 12px 0 0; }
+
+/* Assumir etapa (administrador): assumir eu ou encaminhar */
+.trb-destino { margin: 0 0 18px; padding: 0; border: 0; }
+.trb-destino > legend { float: none; width: auto; padding: 0; }
+.trb-opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.trb-opcao { position: relative; margin: 0; cursor: pointer; }
+.trb-opcao input { position: absolute; opacity: 0; pointer-events: none; }
+.trb-opcao span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    padding: 8px 12px;
+    color: #5C5248;
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    text-align: center;
+    background: #FFFFFF;
+    border: 1px solid #E8DCC0;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.trb-opcao:hover span { border-color: #C9A84C; }
+.trb-opcao input:checked + span { color: #1A1410; background: #F7F0DE; border-color: #C9A84C; font-weight: 600; }
+.trb-opcao input:focus-visible + span { box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.25); }
+.trb-opcao input:disabled + span { color: #C9BFAE; background: #FAF8F4; border-color: #EFE8DA; cursor: not-allowed; }
+.trb-campo-colaborador { margin-bottom: 18px; }
+.trb-destino-concluir { margin: 22px 0 0; }
+.trb-encaminhar { margin-top: 18px; }
+@media (max-width: 480px) { .trb-opcoes { grid-template-columns: 1fr; } }
 .trb-regra { margin: 10px 0 0; color: #A89C8E; font-size: 0.78rem; }
 
 .trb-campo textarea {

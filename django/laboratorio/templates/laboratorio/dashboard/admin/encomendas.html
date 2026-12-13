@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}?v=10">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}?v=11">
 {% endblock %}
 
 {% block content %}
@@ -184,17 +184,49 @@
                         </select>
                     </div>
 
-                    <!-- Cliente não registado: o nome escreve-se à mão -->
-                    <div class="enc-form-group" id="encGrupoClienteNome" hidden>
-                        <label for="encClienteNome">NOME DO CLIENTE</label>
-                        <input type="text"
-                               id="encClienteNome"
-                               name="cliente_nome_avulso"
-                               maxlength="120"
-                               placeholder="Nome do cliente ou da clínica"
-                               autocomplete="off"
-                               required
-                               disabled>
+                    <!-- Cliente não registado: nome, NIF e telefone escrevem-se à mão.
+                         Fica guardado como cliente, mas sem conta (não é um utilizador). -->
+                    <div id="encGrupoClienteNome" hidden>
+                        <div class="enc-form-group">
+                            <label for="encClienteNome">NOME DO CLIENTE</label>
+                            <input type="text"
+                                   id="encClienteNome"
+                                   name="cliente_nome_avulso"
+                                   maxlength="120"
+                                   placeholder="Nome do cliente ou da clínica"
+                                   autocomplete="off"
+                                   required
+                                   disabled>
+                        </div>
+
+                        <div class="enc-form-linha">
+                            <div class="enc-form-group">
+                                <label for="encClienteNif">NIF <span class="enc-opcional">(opcional)</span></label>
+                                <input type="text"
+                                       id="encClienteNif"
+                                       name="cliente_nif"
+                                       inputmode="numeric"
+                                       pattern="[0-9]{9}"
+                                       minlength="9"
+                                       maxlength="9"
+                                       placeholder="9 algarismos"
+                                       autocomplete="off"
+                                       title="O NIF tem 9 algarismos."
+                                       disabled>
+                            </div>
+
+                            <div class="enc-form-group">
+                                <label for="encClienteTelefone">TELEFONE <span class="enc-opcional">(opcional)</span></label>
+                                <input type="text"
+                                       inputmode="tel"
+                                       id="encClienteTelefone"
+                                       name="cliente_telefone"
+                                       maxlength="20"
+                                       placeholder="Ex.: 912 345 678"
+                                       autocomplete="off"
+                                       disabled>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="enc-form-group">
@@ -564,7 +596,7 @@ O código do modal fica aqui, na própria página, para funcionar sempre
     // (a lista de moradas fica escondida e desativada).
     function mostrarClienteNaoRegistado(ativo) {
         grupoClienteNome.hidden = !ativo;
-        inpClienteNome.disabled = !ativo;
+        grupoClienteNome.querySelectorAll('input').forEach(c => { c.disabled = !ativo; });
         inpMoradaTexto.hidden = !ativo;
         inpMoradaTexto.disabled = !ativo;
         selMorada.hidden = ativo;
@@ -711,6 +743,12 @@ O código do modal fica aqui, na própria página, para funcionar sempre
                 sexo ? sexo.charAt(0) + sexo.slice(1).toLowerCase() : '',
                 idade ? idade + (idade === '1' ? ' ano' : ' anos') : '',
             ]),
+            clienteNaoRegistado() ? linha([
+                document.getElementById('encClienteNif').value.trim()
+                    ? 'NIF: ' + document.getElementById('encClienteNif').value.trim() : '',
+                document.getElementById('encClienteTelefone').value.trim()
+                    ? 'Telefone: ' + document.getElementById('encClienteTelefone').value.trim() : '',
+            ], 'enc-resumo-linha enc-resumo-suave') : null,
             linha(['Morada: ' + (clienteNaoRegistado() ? inpMoradaTexto.value.trim() : selMorada.value)],
                   'enc-resumo-linha enc-resumo-suave'),
         ].forEach(l => l && cartao.appendChild(l));
@@ -961,6 +999,13 @@ O código do modal fica aqui, na própria página, para funcionar sempre
     selCliente.addEventListener('input', preencherMoradas);
     formulario.addEventListener('input', atualizarBotoes);
     formulario.addEventListener('change', atualizarBotoes);
+
+    // O NIF só aceita algarismos.
+    const inpNif = document.getElementById('encClienteNif');
+    inpNif.addEventListener('input', function () {
+        const limpo = inpNif.value.replace(/\D/g, '').slice(0, 9);
+        if (limpo !== inpNif.value) inpNif.value = limpo;
+    });
 
     // A idade só aceita números inteiros.
     const idade = document.getElementById('encIdade');

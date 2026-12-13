@@ -1,4 +1,4 @@
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.http import FileResponse, Http404
 from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.parsers import MultiPartParser
@@ -6,12 +6,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.basedados import (
+    TIPO_ADMINISTRADOR,
     TIPO_CLIENTE,
     assumir_etapa,
+    listar_colaboradores_ativos,
     criar_nota_trabalho,
     guardar_ficheiro_trabalho,
     obter_ficheiro_para_descarregar,
     obter_id_cliente_por_utilizador,
+    obter_trabalho_da_execucao,
     obter_trabalho_detalhe,
     colocar_em_espera,
     colocar_em_prova,
@@ -83,6 +86,59 @@ def obter(request, id):
 
     return Response(resultado)
 
+def _etapa_para_assumir(trabalho, id_etapa):
+    """(etapa, None) se a etapa pode ser assumida agora; (etapa ou None, erro)
+    se não pode. Regra: as administrativas seguem a ordem; as de produção
+    podem ser feitas em qualquer ordem depois das administrativas anteriores."""
+    etapa = next((e for e in trabalho['etapas'] if str(e['id']) == str(id_etapa)), None)
+    em_espera = 'espera' in (trabalho.get('estado') or '').lower()
+    if etapa is None:
+        return None, 'Esta etapa não pertence ao serviço deste trabalho.'
+    if etapa['situacao'] == 'concluida':
+        return etapa, f"A etapa {etapa['designacao']} já está concluída."
+    if etapa['situacao'] == 'em_curso' and not em_espera:
+        return etapa, f"A etapa {etapa['designacao']} já foi assumida."
+    if etapa['situacao'] == 'bloqueada':
+        if etapa.get('e_administrativa'):
+            motivo = ('é uma etapa administrativa, por isso primeiro é preciso concluir '
+                      f"todas as etapas anteriores (falta {etapa['bloqueada_por']})")
+        else:
+            motivo = f"primeiro é preciso concluir a etapa administrativa {etapa['bloqueada_por']}"
+        return etapa, f"A etapa {etapa['designacao']} ainda não pode começar: {motivo}."
+    return etapa, None
+
+
+def _etapas_de_outros(trabalho, id_utilizador):
+    """Etapas em curso com outra pessoa. Enquanto houver alguma, o trabalho
+    está no domínio dessa pessoa e os outros não lhe mexem (nem o admin)."""
+    return [
+        e for e in trabalho['etapas']
+        if e['situacao'] == 'em_curso'
+        and e.get('id_responsavel') is not None
+        and e['id_responsavel'] != id_utilizador
+    ]
+
+
+def _erro_dominio(trabalho, id_utilizador):
+    """Response 403 se o trabalho está com outra pessoa; None se não está."""
+    outras = _etapas_de_outros(trabalho, id_utilizador)
+    if not outras:
+        return None
+    etapa = outras[0]
+    return Response({
+        'erro': (f"O trabalho está com {etapa['responsavel']} (etapa {etapa['designacao']}): "
+                 "só essa pessoa pode mexer-lhe até concluir a etapa.")
+    }, status=403)
+
+
+def _colaborador_ativo(id_colaborador):
+    """O colaborador ativo com este id (dict com id e nome), ou None."""
+    return next(
+        (c for c in listar_colaboradores_ativos() if str(c['id']) == str(id_colaborador)),
+        None
+    )
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def assumir(request, id):
@@ -106,33 +162,41 @@ def assumir(request, id):
     if trabalho is None:
         return Response({'erro': 'Trabalho não encontrado.'}, status=404)
 
-    etapa = next((e for e in trabalho['etapas'] if str(e['id']) == str(id_etapa)), None)
-    em_espera = 'espera' in (trabalho.get('estado') or '').lower()
-    if etapa is None:
-        return Response({'erro': 'Esta etapa não pertence ao serviço deste trabalho.'}, status=400)
-    if etapa['situacao'] == 'concluida':
-        return Response({'erro': f"A etapa {etapa['designacao']} já está concluída."}, status=400)
-    if etapa['situacao'] == 'em_curso' and not em_espera:
-        return Response({'erro': f"A etapa {etapa['designacao']} já foi assumida."}, status=400)
-    if etapa['situacao'] == 'bloqueada':
-        if etapa.get('e_administrativa'):
-            motivo = ('é uma etapa administrativa, por isso primeiro é preciso concluir '
-                      f"todas as etapas anteriores (falta {etapa['bloqueada_por']})")
-        else:
-            motivo = f"primeiro é preciso concluir a etapa administrativa {etapa['bloqueada_por']}"
-        return Response({
-            'erro': f"A etapa {etapa['designacao']} ainda não pode começar: {motivo}."
-        }, status=400)
+    bloqueio = _erro_dominio(trabalho, request.user.id)
+    if bloqueio:
+        return bloqueio
+
+    etapa, erro = _etapa_para_assumir(trabalho, id_etapa)
+    if erro:
+        return Response({'erro': erro}, status=400)
+
+    # Encaminhar: só o administrador pode atribuir a etapa a um colaborador
+    # (ativo). Sem id_colaborador, a etapa fica para quem a assume.
+    id_colaborador = request.data.get('id_colaborador')
+    responsavel = request.user.id
+    colaborador = None
+    if id_colaborador not in (None, ''):
+        if request.user.tipo_utilizador != TIPO_ADMINISTRADOR:
+            return Response(
+                {'erro': 'Só o administrador pode encaminhar etapas.'}, status=403
+            )
+        colaborador = _colaborador_ativo(id_colaborador)
+        if colaborador is None:
+            return Response(
+                {'erro': 'Escolhe um colaborador ativo para encaminhar a etapa.'}, status=400
+            )
+        responsavel = colaborador['id']
 
     try:
         id_execucao = assumir_etapa(
             id,
             id_etapa,
-            request.user.id
+            responsavel
         )
 
         return Response({
-            'mensagem': 'Etapa assumida com sucesso.',
+            'mensagem': (f"Etapa {etapa['designacao']} encaminhada para {colaborador['nome']}."
+                         if colaborador else 'Etapa assumida com sucesso.'),
             'id_execucao': id_execucao
         })
 
@@ -156,6 +220,13 @@ def espera(request, id):
             {'erro': 'É necessário indicar o motivo da espera.'},
             status=400
         )
+
+    trabalho = obter_trabalho_detalhe(id)
+    if trabalho is None:
+        return Response({'erro': 'Trabalho não encontrado.'}, status=404)
+    bloqueio = _erro_dominio(trabalho, request.user.id)
+    if bloqueio:
+        return bloqueio
 
     try:
         colocar_em_espera(id, motivo, request.user.id)
@@ -191,10 +262,52 @@ def finalizar(request, id):
             status=403
         )
 
+    # Encaminhar (administrador ou colaborador): ao concluir esta etapa, a
+    # etapa seguinte escolhida fica logo atribuída a um colaborador ativo.
+    id_colaborador = request.data.get('id_colaborador')
+    colaborador = None
+    if id_colaborador not in (None, ''):
+        colaborador = _colaborador_ativo(id_colaborador)
+        if colaborador is None:
+            return Response(
+                {'erro': 'Escolhe um colaborador ativo para encaminhar a etapa seguinte.'},
+                status=400
+            )
+        if not request.data.get('id_etapa_seguinte'):
+            return Response({'erro': 'Escolhe a etapa a encaminhar.'}, status=400)
+
+    # Só quem tem a etapa em curso a pode concluir.
+    id_trabalho = obter_trabalho_da_execucao(id)
+    trabalho = obter_trabalho_detalhe(id_trabalho) if id_trabalho else None
+    if trabalho is None:
+        return Response({'erro': 'Etapa não encontrada.'}, status=404)
+    etapa_atual = next((e for e in trabalho['etapas'] if e.get('id_execucao') == id), None)
+    if (etapa_atual and etapa_atual.get('id_responsavel') is not None
+            and etapa_atual['id_responsavel'] != request.user.id):
+        return Response({
+            'erro': (f"A etapa {etapa_atual['designacao']} está com {etapa_atual['responsavel']}: "
+                     "só essa pessoa a pode concluir.")
+        }, status=403)
+
     try:
-        finalizar_etapa(id, request.user.id)
-        return Response({'mensagem': 'Etapa finalizada com sucesso.'})
+        with transaction.atomic():
+            finalizar_etapa(id, request.user.id)
+            if colaborador is None:
+                return Response({'mensagem': 'Etapa finalizada com sucesso.'})
+
+            # A regra das etapas vê-se já com esta etapa concluída.
+            trabalho = obter_trabalho_detalhe(id_trabalho)
+            seguinte, erro = _etapa_para_assumir(trabalho, request.data['id_etapa_seguinte'])
+            if erro:
+                raise ValueError(erro)
+            assumir_etapa(id_trabalho, seguinte['id'], colaborador['id'])
+
+        return Response({
+            'mensagem': (f"Etapa concluída. A etapa {seguinte['designacao']} "
+                         f"foi encaminhada para {colaborador['nome']}.")
+        })
     except Exception as erro:
+        # Nada fica gravado: nem a conclusão nem o encaminhamento.
         return Response({'erro': str(erro)}, status=400)
 
 @api_view(['POST'])
@@ -206,8 +319,21 @@ def concluir(request, id):
             status=403
         )
 
+    trabalho = obter_trabalho_detalhe(id)
+    if trabalho is None:
+        return Response({'erro': 'Trabalho não encontrado.'}, status=404)
+    bloqueio = _erro_dominio(trabalho, request.user.id)
+    if bloqueio:
+        return bloqueio
+
     try:
-        concluir_trabalho(id, request.user.id)
+        # O trabalho fica concluído como um todo: as etapas que estão em curso
+        # são concluídas antes (tudo ou nada).
+        with transaction.atomic():
+            for etapa in trabalho['etapas']:
+                if etapa['situacao'] == 'em_curso' and etapa.get('id_execucao'):
+                    finalizar_etapa(etapa['id_execucao'], request.user.id)
+            concluir_trabalho(id, request.user.id)
         return Response({'mensagem': 'Trabalho concluído com sucesso.'})
     except Exception as erro:
         return Response({'erro': str(erro)}, status=400)
@@ -227,6 +353,8 @@ def detalhe(request, id):
             return Response({'erro': 'Trabalho não encontrado.'}, status=404)
         trabalho['notas'] = [n for n in trabalho['notas'] if n['visivel_cliente']]
         trabalho['ficheiros'] = [f for f in trabalho['ficheiros'] if f['visivel_cliente']]
+        for etapa in trabalho['etapas']:
+            etapa.pop('id_responsavel', None)
 
     return Response(trabalho)
 

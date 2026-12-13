@@ -494,6 +494,14 @@
 }
 
 /* Sexo e idade lado a lado */
+/* "(opcional)" ao lado do nome de um campo */
+.enc-opcional {
+    color: #A89A86;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
 .enc-form-linha {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1106,3 +1114,5 @@
     border-color: #1A1410;
     border-radius: 3px;
 }
+
+

@@ -70,6 +70,7 @@ def requer_tipo(*tipos):
             # Nº de notificações por ler, para o contador do menu lateral.
             request.nao_lidas = eu.get('nao_lidas', 0)
             request.nome_utilizador = eu.get('nome', '')
+            request.id_utilizador = eu.get('id')
 
             if tipo not in tipos:
                 return redirect(DASHBOARD_POR_TIPO.get(tipo, 'entrar'))
@@ -393,6 +394,8 @@ def _encomenda_do_post(post):
     return {
         'id_cliente': None if nao_registado or not cliente.isdigit() else int(cliente),
         'cliente_nome_avulso': texto('cliente_nome_avulso') if nao_registado else None,
+        'cliente_nif': texto('cliente_nif') if nao_registado else None,
+        'cliente_telefone': texto('cliente_telefone') if nao_registado else None,
         # Encomenda não tem id de morada: a morada escolhida (ou escrita) vai em texto.
         'morada_avulsa': texto('morada_avulsa') if nao_registado else texto('morada'),
         'medico_nome': texto('medico_nome'),
@@ -1181,9 +1184,20 @@ def trabalho_detalhe(request, id):
                 if acao == 'assumir':
                     if escolhida is None:
                         raise ApiError(400, 'Escolhe a etapa a assumir.')
-                    # A API confirma a regra da ordem das etapas.
-                    api('POST', f'/trabalhos/{id}/assumir/', request, json={'id_etapa': escolhida['id']})
-                    messages.success(request, f'Assumiste a etapa {escolhida["designacao"]}.')
+                    # A API confirma a regra da ordem das etapas e que só o
+                    # administrador encaminha (para um colaborador ativo).
+                    dados = {'id_etapa': escolhida['id']}
+                    if request.POST.get('destino') == 'colaborador':
+                        id_colaborador = request.POST.get('id_colaborador', '')
+                        if not id_colaborador.isdigit():
+                            raise ApiError(400, 'Escolhe o colaborador para quem encaminhar a etapa.')
+                        dados['id_colaborador'] = int(id_colaborador)
+                    resposta = api('POST', f'/trabalhos/{id}/assumir/', request, json=dados)
+                    if 'id_colaborador' in dados:
+                        messages.success(request, (resposta or {}).get(
+                            'mensagem', f'Etapa {escolhida["designacao"]} encaminhada.'))
+                    else:
+                        messages.success(request, f'Assumiste a etapa {escolhida["designacao"]}.')
 
                 elif acao == 'espera':
                     motivo = request.POST.get('motivo', '').strip()
@@ -1195,12 +1209,28 @@ def trabalho_detalhe(request, id):
                 elif acao == 'concluir_etapa':
                     if escolhida is None or escolhida.get('situacao') != 'em_curso':
                         raise ApiError(400, 'Só se pode concluir uma etapa que esteja em curso.')
-                    api('POST', f'/execucoes/{escolhida["id_execucao"]}/finalizar/', request, json={})
-                    messages.success(request, f'Etapa {escolhida["designacao"]} concluída.')
+                    # Concluir e encaminhar: a etapa seguinte fica logo para um
+                    # colaborador (a API confirma a regra das etapas).
+                    dados = {}
+                    if request.POST.get('destino') == 'colaborador':
+                        id_colaborador = request.POST.get('id_colaborador', '')
+                        id_seguinte = request.POST.get('id_etapa_seguinte', '')
+                        if not id_colaborador.isdigit():
+                            raise ApiError(400, 'Escolhe o colaborador para quem encaminhar a etapa seguinte.')
+                        if not id_seguinte.isdigit():
+                            raise ApiError(400, 'Escolhe a etapa a encaminhar.')
+                        dados = {'id_colaborador': int(id_colaborador),
+                                 'id_etapa_seguinte': int(id_seguinte)}
+                    resposta = api('POST', f'/execucoes/{escolhida["id_execucao"]}/finalizar/',
+                                   request, json=dados)
+                    if dados:
+                        messages.success(request, f'Etapa {escolhida["designacao"]} concluída. '
+                                         + (resposta or {}).get('mensagem', '').replace('Etapa concluída. ', ''))
+                    else:
+                        messages.success(request, f'Etapa {escolhida["designacao"]} concluída.')
 
                 else:
-                    if not etapas or any(e.get('situacao') != 'concluida' for e in etapas):
-                        raise ApiError(400, 'Ainda há etapas por concluir.')
+                    # Conclui o trabalho todo: a API fecha também as etapas em curso.
                     api('POST', f'/trabalhos/{id}/concluir/', request, json={})
                     messages.success(request, 'Trabalho concluído.')
         except ApiError as erro:
@@ -1227,6 +1257,19 @@ def trabalho_detalhe(request, id):
     em_curso = [e for e in etapas if e.get('situacao') == 'em_curso']
     disponiveis = [e for e in etapas if e.get('situacao') == 'disponivel']
     assumiveis = [e for e in etapas if e['pode_assumir']]
+
+    # Uma etapa em curso com outra pessoa (assumida ou encaminhada) põe o
+    # trabalho no domínio dela: os outros, admin incluído, ficam com os botões
+    # bloqueados até ela concluir a etapa. A API confirma o mesmo.
+    eu = getattr(request, 'id_utilizador', None)
+    minhas_em_curso = [e for e in em_curso if e.get('id_responsavel') in (None, eu)]
+    de_outros = [e for e in em_curso
+                 if e.get('id_responsavel') is not None and e.get('id_responsavel') != eu]
+    com_outra_pessoa = (
+        f"Este trabalho está com {de_outros[0].get('responsavel') or 'outra pessoa'} "
+        f"(etapa {de_outros[0]['designacao']}): só essa pessoa lhe pode mexer até concluir a etapa."
+        if de_outros else ''
+    )
 
     # Caixa "Etapa atual": a primeira em curso ou, se não houver, a primeira disponível.
     atual = (em_curso or disponiveis or [None])[0]
@@ -1258,6 +1301,15 @@ def trabalho_detalhe(request, id):
     pode_mexer = e_laboratorio and trabalho.get('encomenda_aceite') and not concluido
     separador = request.GET.get('separador')
 
+    # Encaminhar: ao assumir só o administrador; ao concluir uma etapa, o
+    # administrador e os colaboradores (a etapa seguinte vai para um colaborador).
+    colaboradores = []
+    if pode_mexer and not de_outros and ((tipo == 1 and assumiveis) or (minhas_em_curso and not em_espera)):
+        try:
+            colaboradores = api('GET', '/colaboradores/ativos/', request).get('colaboradores', [])
+        except ApiError:
+            colaboradores = []
+
     return render(
         request,
         'laboratorio/dashboard/trabalho_detalhe.html',
@@ -1266,7 +1318,9 @@ def trabalho_detalhe(request, id):
             'passos': _passos(PASSOS_TRABALHO, passo),
             'etapas': etapas,
             'atual': atual,
-            'etapas_em_curso': em_curso,
+            'etapas_em_curso': minhas_em_curso,
+            'ha_etapas_em_curso': bool(em_curso),
+            'com_outra_pessoa': com_outra_pessoa,
             'etapas_assumiveis': assumiveis,
             'primeira_assumivel': assumiveis[0]['id'] if assumiveis else None,
             'nome_utilizador': getattr(request, 'nome_utilizador', '') or 'ti',
@@ -1275,7 +1329,12 @@ def trabalho_detalhe(request, id):
             'pode_mexer': pode_mexer,
             'pode_concluir_trabalho': pode_mexer and bool(etapas) and all(
                 e.get('situacao') == 'concluida' for e in etapas),
+            'etapas_por_concluir': sum(1 for e in etapas if e.get('situacao') != 'concluida'),
+            # Etapas que podem vir a seguir (ainda não começadas), para encaminhar.
+            'etapas_seguintes': [e for e in etapas if e.get('situacao') in ('disponivel', 'bloqueada')],
             'e_laboratorio': e_laboratorio,
+            'e_admin': tipo == 1,
+            'colaboradores': colaboradores,
             'dentes': dentes,
             'informacao': [
                 ('Tipo de trabalho', trabalho.get('tipo_trabalho')),

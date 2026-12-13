@@ -4,7 +4,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from api.permissions import ApenasAdministrador
+from api.permissions import AdministradorOuColaborador, ApenasAdministrador
 from api.basedados import (
     atualizar_utilizador,
     atualizar_utilizador_admin,
@@ -15,6 +15,7 @@ from api.basedados import (
     inserir_utilizador,
     limpar,
     listar_clientes_painel,
+    listar_colaboradores_ativos,
     listar_colaboradores_painel,
     listar_contas_pendentes,
     listar_utilizadores,
@@ -297,3 +298,12 @@ def decidir(request, id):
     return Response({
         'mensagem': 'Conta aprovada.' if aprovar else 'Conta não autorizada.'
     })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def colaboradores_ativos(request):
+    """Colaboradores ativos (sem quem pede), para encaminhar etapas."""
+    return Response({'colaboradores': [
+        c for c in listar_colaboradores_ativos() if c['id'] != request.user.id
+    ]})
