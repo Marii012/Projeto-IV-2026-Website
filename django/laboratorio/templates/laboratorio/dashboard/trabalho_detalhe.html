@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/trabalho_detalhe.css' %}?v=8">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/trabalho_detalhe.css' %}?v=9">
 {% endblock %}
 
 {% block content %}
@@ -269,6 +269,29 @@
                                 {% if nota.quando %}<small>{{ nota.quando }}</small>{% endif %}
                             </div>
                             <p>{{ nota.texto|linebreaksbr }}</p>
+                            {% if nota.ficheiros %}
+                                <div class="trb-nota-anexos">
+                                    {% for ficheiro in nota.ficheiros %}
+                                        {% if ficheiro.e_foto %}
+                                            <a href="{{ ficheiro.url_ver }}" class="trb-nota-foto" target="_blank" rel="noopener" title="Abrir {{ ficheiro.nome }}">
+                                                <img src="{{ ficheiro.url_ver }}" alt="{{ ficheiro.nome }}" loading="lazy">
+                                            </a>
+                                        {% else %}
+                                            <div class="trb-nota-ficheiro">
+                                                <span class="trb-nota-ficheiro-nome" title="{{ ficheiro.nome }}">{{ ficheiro.nome }}</span>
+                                                {% if ficheiro.url_ver %}
+                                                    <a href="{{ ficheiro.url_ver }}" target="_blank" rel="noopener" aria-label="Abrir {{ ficheiro.nome }}" title="Abrir para ver">
+                                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                                                    </a>
+                                                {% endif %}
+                                                {% if ficheiro.url %}
+                                                    <a href="{{ ficheiro.url }}" download aria-label="Descarregar {{ ficheiro.nome }}" title="Descarregar">↓</a>
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                         </article>
                     {% empty %}
                         <p class="trb-vazio">Ainda não há notas.</p>
@@ -457,7 +480,7 @@
 <!-- Criar nota -->
 <div class="modal fade" id="modalNota" tabindex="-1" aria-labelledby="tituloNota" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form method="POST" class="modal-content trb-modal">
+        <form method="POST" enctype="multipart/form-data" class="modal-content trb-modal">
             {% csrf_token %}
             <input type="hidden" name="acao" value="nota">
             <input type="hidden" name="tipo_nota" value="interna">
@@ -475,6 +498,15 @@
                     <span>Texto</span>
                     <textarea name="texto" rows="4" maxlength="1000" required></textarea>
                 </label>
+                <div class="trb-campo trb-nota-upload">
+                    <span>Ficheiros e fotos <em>(opcional)</em></span>
+                    <label class="trb-upload">
+                        <input type="file" name="anexos" multiple accept="{{ extensoes_anexo_nota }}" data-maximo="{{ maximo_anexos_nota }}">
+                        <span class="trb-upload-texto">+ ESCOLHER FICHEIROS</span>
+                    </label>
+                    <small class="trb-upload-ajuda">Fotos, PDF, STL, ZIP… até {{ maximo_anexos_nota }} ficheiros de 50 MB cada.</small>
+                    <ul class="trb-upload-lista" hidden></ul>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="trb-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
@@ -528,11 +560,70 @@
     // Nota interna ou externa: o mesmo formulário, conforme a opção escolhida.
     var modalNota = document.getElementById('modalNota');
     if (modalNota) {
+        // Ficheiros e fotos da nota: mostra os escolhidos e deixa tirar algum.
+        var entradaAnexos = modalNota.querySelector('input[name="anexos"]');
+        var listaAnexos = modalNota.querySelector('.trb-upload-lista');
+        var escolhidos = [];
+        var MAXIMO_MB = 50;
+
+        function mostrarAnexos() {
+            var dt = new DataTransfer();
+            escolhidos.forEach(function (f) { dt.items.add(f); });
+            entradaAnexos.files = dt.files;
+            listaAnexos.innerHTML = '';
+            escolhidos.forEach(function (f, i) {
+                var li = document.createElement('li');
+                var nome = document.createElement('span');
+                nome.textContent = f.name;
+                var tamanho = document.createElement('small');
+                tamanho.textContent = f.size < 1048576
+                    ? Math.max(1, Math.round(f.size / 1024)) + ' KB'
+                    : (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB';
+                var tirar = document.createElement('button');
+                tirar.type = 'button';
+                tirar.setAttribute('aria-label', 'Tirar ' + f.name);
+                tirar.innerHTML = '&times;';
+                tirar.addEventListener('click', function () { escolhidos.splice(i, 1); mostrarAnexos(); });
+                li.append(nome, tamanho, tirar);
+                listaAnexos.appendChild(li);
+            });
+            listaAnexos.hidden = escolhidos.length === 0;
+        }
+
+        entradaAnexos.addEventListener('change', function () {
+            var maximo = parseInt(entradaAnexos.dataset.maximo, 10) || 10;
+            var avisos = [];
+            Array.prototype.forEach.call(entradaAnexos.files, function (f) {
+                if (escolhidos.some(function (e) { return e.name === f.name && e.size === f.size; })) return;
+                if (f.size > MAXIMO_MB * 1048576) { avisos.push(f.name + ' ultrapassa os 50 MB.'); return; }
+                if (escolhidos.length >= maximo) { avisos.push('Só podes anexar ' + maximo + ' ficheiros.'); return; }
+                escolhidos.push(f);
+            });
+            mostrarAnexos();
+            if (avisos.length) alert(avisos.filter(function (a, i) { return avisos.indexOf(a) === i; }).join('\n'));
+        });
+
+        modalNota.addEventListener('hidden.bs.modal', function () {
+            escolhidos = [];
+            mostrarAnexos();
+        });
+
+        modalNota.querySelector('form').addEventListener('submit', function (e) {
+            var botao = e.target.querySelector('button[type="submit"]');
+            botao.disabled = true;
+            botao.textContent = escolhidos.length ? 'A ENVIAR…' : 'A CRIAR…';
+        });
+
         modalNota.addEventListener('show.bs.modal', function (e) {
             var tipo = (e.relatedTarget && e.relatedTarget.dataset.tipoNota) || 'interna';
             modalNota.querySelector('input[name="tipo_nota"]').value = tipo;
             modalNota.querySelector('.modal-title').textContent = tipo === 'externa' ? 'Nota externa' : 'Nota interna';
             modalNota.querySelectorAll('[data-ajuda]').forEach(function (p) { p.hidden = p.dataset.ajuda !== tipo; });
+            if (tipo === 'externa') {
+                modalNota.querySelector('.trb-upload-ajuda').textContent = 'O cliente também vê estes ficheiros. Até ' + entradaAnexos.dataset.maximo + ' ficheiros de 50 MB cada.';
+            } else {
+                modalNota.querySelector('.trb-upload-ajuda').textContent = 'Fotos, PDF, STL, ZIP… até ' + entradaAnexos.dataset.maximo + ' ficheiros de 50 MB cada.';
+            }
         });
     }
 

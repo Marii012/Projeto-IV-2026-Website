@@ -352,6 +352,8 @@ def detalhe(request, id):
         if trabalho['id_cliente'] != obter_id_cliente_por_utilizador(request.user.id):
             return Response({'erro': 'Trabalho não encontrado.'}, status=404)
         trabalho['notas'] = [n for n in trabalho['notas'] if n['visivel_cliente']]
+        for nota in trabalho['notas']:
+            nota['ficheiros'] = [f for f in nota.get('ficheiros', []) if f['visivel_cliente']]
         trabalho['ficheiros'] = [f for f in trabalho['ficheiros'] if f['visivel_cliente']]
         for etapa in trabalho['etapas']:
             etapa.pop('id_responsavel', None)
@@ -379,6 +381,11 @@ def criar_nota(request, id):
         return Response({'erro': str(erro)}, status=404)
     except ValueError as erro:
         return Response({'erro': str(erro)}, status=400)
+    except DatabaseError as erro:
+        # A 1.ª linha é a mensagem da BD (por exemplo, uma regra da tabela nota).
+        return Response({
+            'erro': 'Não foi possível criar a nota: ' + str(erro).split('\n')[0]
+        }, status=400)
 
     return Response({'mensagem': 'Nota criada com sucesso.', 'id': id_nota}, status=201)
 
@@ -403,9 +410,20 @@ def enviar_ficheiro(request, id):
     if ficheiro is None:
         return Response({'erro': 'Escolhe o ficheiro a anexar.'}, status=400)
 
+    # Anexo de uma nota: só o laboratório (quem cria as notas).
+    id_nota = request.data.get('id_nota') or None
+    if id_nota is not None:
+        if request.user.tipo_utilizador not in [1, 2]:
+            return Response({'erro': 'Não tens permissões para anexar ficheiros a notas.'}, status=403)
+        try:
+            id_nota = int(id_nota)
+        except (TypeError, ValueError):
+            return Response({'erro': 'Nota inválida.'}, status=400)
+
     try:
         id_ficheiro = guardar_ficheiro_trabalho(
-            id, ficheiro, request.data.get('categoria', 'ficheiros'), request.user.id
+            id, ficheiro, request.data.get('categoria', 'ficheiros'), request.user.id,
+            id_nota=id_nota,
         )
     except LookupError as erro:
         return Response({'erro': str(erro)}, status=404)

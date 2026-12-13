@@ -3277,32 +3277,38 @@ def obter_trabalho_detalhe(id_trabalho):
             ORDER BY n.data DESC, n.id DESC
         """, [id_trabalho, trabalho['id_encomenda']])
         trabalho['notas'] = [
-            {'id': n[0], 'texto': n[1], 'visivel_cliente': n[2], 'data': n[3], 'autor': n[4]}
+            {'id': n[0], 'texto': n[1], 'visivel_cliente': n[2], 'data': n[3], 'autor': n[4],
+             'ficheiros': []}
             for n in cursor.fetchall()
         ]
+        ids_notas = [n['id'] for n in trabalho['notas']] or [0]
 
-        # Ficheiros da encomenda (e das notas deste trabalho).
+        # Ficheiros da encomenda e os anexados às notas deste trabalho.
         cursor.execute("""
-            SELECT f.id, f.caminho, f.versao, f.visivel_cliente, f.data, tf.descricao
+            SELECT f.id, f.caminho, f.versao, f.visivel_cliente, f.data, tf.descricao,
+                   f.id_nota
             FROM ficheiro f
             LEFT JOIN tipo_ficheiro tf ON tf.id = f.id_tipo_ficheiro
             WHERE (f.id_encomenda = %s
                    -- anexos guardados pelo site: o trabalho vem no caminho
                    AND (f.caminho NOT LIKE 'encomendas/%%/trabalho\\_%%'
                         OR f.caminho LIKE %s))
-               OR f.id_nota IN (
-                      SELECT n.id FROM nota n
-                      JOIN execucao_etapa x ON x.id = n.id_execucao_etapa
-                      WHERE x.id_pedido_trabalho = %s)
+               OR f.id_nota = ANY(%s)
             ORDER BY f.data DESC, f.id DESC
         """, [trabalho['id_encomenda'],
               f"encomendas/{trabalho['id_encomenda']}/trabalho\\_{id_trabalho}/%",
-              id_trabalho])
+              ids_notas])
         trabalho['ficheiros'] = [
             {'id': f[0], 'caminho': f[1], 'versao': f[2], 'visivel_cliente': f[3],
-             'data': f[4], 'tipo': f[5]}
+             'data': f[4], 'tipo': f[5], 'id_nota': f[6]}
             for f in cursor.fetchall()
         ]
+
+        # Cada nota leva os seus ficheiros (do mais antigo para o mais recente).
+        notas_por_id = {n['id']: n for n in trabalho['notas']}
+        for f in reversed(trabalho['ficheiros']):
+            if f['id_nota'] in notas_por_id:
+                notas_por_id[f['id_nota']]['ficheiros'].append(dict(f))
 
     return trabalho
 
@@ -3338,8 +3344,8 @@ def marcar_situacao_etapas(etapas):
 
 
 def criar_nota_trabalho(id_trabalho, texto, visivel_cliente, id_autor):
-    """Nota de um trabalho: fica na execução mais recente do trabalho ou,
-    se nenhuma etapa foi iniciada, na encomenda."""
+    """Nota de um trabalho: fica sempre na encomenda e, se alguma etapa já foi
+    iniciada, também na execução mais recente do trabalho."""
     texto = (texto or '').strip()
     if not texto:
         raise ValueError('Escreve o texto da nota.')
@@ -3360,14 +3366,15 @@ def criar_nota_trabalho(id_trabalho, texto, visivel_cliente, id_autor):
             raise LookupError('Trabalho não encontrado.')
         id_encomenda, id_execucao = linha
 
+    # Na tabela nota, id_encomenda e data são obrigatórios; a execução da
+    # etapa (se o trabalho já tiver uma) liga a nota a este trabalho.
+    with connection.cursor() as cursor:
         cursor.execute("""
-            INSERT INTO nota (texto, visivel_cliente, id_encomenda,
+            INSERT INTO nota (texto, visivel_cliente, data, id_encomenda,
                               id_execucao_etapa, id_autor)
-            VALUES (%s, %s, %s, %s, %s)
+            VALUES (%s, %s, NOW(), %s, %s, %s)
             RETURNING id
-        """, [texto, bool(visivel_cliente),
-              None if id_execucao else id_encomenda,
-              id_execucao, id_autor])
+        """, [texto, bool(visivel_cliente), id_encomenda, id_execucao, id_autor])
         return cursor.fetchone()[0]
 
 
@@ -3434,9 +3441,10 @@ def _id_estado_ficheiro(cursor):
     return linha[0] if linha else ESTADO_ATIVO
 
 
-def guardar_ficheiro_trabalho(id_trabalho, ficheiro, categoria, id_utilizador):
+def guardar_ficheiro_trabalho(id_trabalho, ficheiro, categoria, id_utilizador, id_nota=None):
     """Grava em disco um ficheiro enviado (UploadedFile do Django) e regista-o
-    na tabela ficheiro, ligado à encomenda do trabalho. Devolve o id."""
+    na tabela ficheiro, ligado à encomenda do trabalho. Com id_nota, fica também
+    ligado a essa nota (e o cliente só o vê se a nota for externa). Devolve o id."""
     if categoria not in EXTENSOES_FICHEIRO:
         raise ValueError('Tipo de anexo inválido.')
 
@@ -3454,6 +3462,16 @@ def guardar_ficheiro_trabalho(id_trabalho, ficheiro, categoria, id_utilizador):
         raise LookupError('Trabalho não encontrado.')
     id_encomenda = linha[0]
 
+    visivel_cliente = True
+    if id_nota is not None:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT id_encomenda, visivel_cliente FROM nota WHERE id = %s",
+                           [id_nota])
+            nota = cursor.fetchone()
+        if nota is None or nota[0] != id_encomenda:
+            raise LookupError('Nota não encontrada neste trabalho.')
+        visivel_cliente = bool(nota[1])
+
     relativo = (Path('encomendas') / str(id_encomenda) / f'trabalho_{id_trabalho}'
                 / uuid.uuid4().hex[:12] / nome)
     destino = PASTA_FICHEIROS / relativo
@@ -3468,9 +3486,9 @@ def guardar_ficheiro_trabalho(id_trabalho, ficheiro, categoria, id_utilizador):
             cursor.execute("""
                 INSERT INTO ficheiro (caminho, versao, visivel_cliente, id_encomenda,
                                       id_nota, id_enviado_por, id_tipo_ficheiro, id_estado)
-                VALUES (%s, 1, TRUE, %s, NULL, %s, %s, %s)
+                VALUES (%s, 1, %s, %s, %s, %s, %s, %s)
                 RETURNING id
-            """, [relativo.as_posix(), id_encomenda, id_utilizador,
+            """, [relativo.as_posix(), visivel_cliente, id_encomenda, id_nota, id_utilizador,
                   _id_tipo_ficheiro(cursor, extensao), _id_estado_ficheiro(cursor)])
             return cursor.fetchone()[0]
     except Exception:

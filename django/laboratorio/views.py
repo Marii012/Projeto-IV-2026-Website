@@ -1083,6 +1083,11 @@ def encomenda_detalhe(request, id):
 
 SEPARADORES_TRABALHO = ('informacao', 'ficheiros', 'notas')
 
+# Ficheiros e fotos que se podem anexar a uma nota de uma só vez.
+MAXIMO_ANEXOS_NOTA = 10
+EXTENSOES_ANEXO_NOTA = ('.stl,.zip,.jpg,.jpeg,.png,.heic,.heif,.webp,.gif,'
+                        '.pdf,.obj,.ply,.dcm')
+
 ESTADOS_ETAPA = {
     'concluida': 'Concluída',
     'em_curso': 'Em curso',
@@ -1167,11 +1172,31 @@ def trabalho_detalhe(request, id):
                 tipo_nota = request.POST.get('tipo_nota')
                 if tipo_nota not in ('interna', 'externa'):
                     raise ApiError(400, 'Escolhe se a nota é interna ou externa.')
-                api('POST', f'/trabalhos/{id}/notas/criar/', request, json={
+                anexos = request.FILES.getlist('anexos')
+                if len(anexos) > MAXIMO_ANEXOS_NOTA:
+                    raise ApiError(400, f'Uma nota pode levar no máximo {MAXIMO_ANEXOS_NOTA} ficheiros.')
+                nota = api('POST', f'/trabalhos/{id}/notas/criar/', request, json={
                     'texto': request.POST.get('texto', '').strip(),
                     'visivel_cliente': tipo_nota == 'externa',
                 })
-                messages.success(request, f'Nota {tipo_nota} criada.')
+                # A nota já ficou gravada: um anexo que falhe só dá aviso.
+                erros = []
+                for ficheiro in anexos:
+                    try:
+                        api('POST', f'/trabalhos/{id}/ficheiros/enviar/', request,
+                            json={'categoria': 'ficheiros', 'id_nota': nota.get('id')},
+                            ficheiros={'ficheiro': ficheiro})
+                    except ApiError as erro:
+                        erros.append(f'{ficheiro.name}: {erro.detalhe}')
+                guardados = len(anexos) - len(erros)
+                if guardados:
+                    messages.success(request, f'Nota {tipo_nota} criada com {guardados} ficheiro'
+                                              f'{"s" if guardados > 1 else ""}.')
+                else:
+                    messages.success(request, f'Nota {tipo_nota} criada.')
+                if erros:
+                    messages.warning(request, 'Alguns ficheiros da nota não foram guardados — '
+                                              + '; '.join(erros))
 
             elif acao in ('assumir', 'espera', 'concluir_etapa', 'concluir_trabalho'):
                 # As etapas são sempre lidas de novo da API (não do formulário).
@@ -1297,6 +1322,14 @@ def trabalho_detalhe(request, id):
 
     for nota in trabalho.get('notas', []):
         nota['quando'] = _quando(nota.get('data'))
+        _preparar_ficheiros(
+            nota.get('ficheiros', []),
+            lambda id_ficheiro: reverse('descarregar_ficheiro', args=[trabalho['id'], id_ficheiro]),
+            lambda id_ficheiro: reverse('ver_ficheiro', args=[trabalho['id'], id_ficheiro]),
+        )
+        for ficheiro in nota.get('ficheiros', []):
+            extensao = ficheiro['nome'].rsplit('.', 1)[-1].lower() if '.' in ficheiro['nome'] else ''
+            ficheiro['e_foto'] = bool(ficheiro['url_ver']) and extensao in ('jpg', 'jpeg', 'png', 'webp', 'gif')
 
     pode_mexer = e_laboratorio and trabalho.get('encomenda_aceite') and not concluido
     separador = request.GET.get('separador')
@@ -1333,6 +1366,8 @@ def trabalho_detalhe(request, id):
             # Etapas que podem vir a seguir (ainda não começadas), para encaminhar.
             'etapas_seguintes': [e for e in etapas if e.get('situacao') in ('disponivel', 'bloqueada')],
             'e_laboratorio': e_laboratorio,
+            'extensoes_anexo_nota': EXTENSOES_ANEXO_NOTA,
+            'maximo_anexos_nota': MAXIMO_ANEXOS_NOTA,
             'e_admin': tipo == 1,
             'colaboradores': colaboradores,
             'dentes': dentes,
