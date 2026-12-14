@@ -3,6 +3,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.basedados import (
+    REFERENCIA_PEDIDO,
+    TIPO_ADMINISTRADOR,
+    pedidos_das_notificacoes,
     contar_notificacoes_nao_lidas,
     listar_notificacoes_utilizador,
     marcar_notificacao_lida,
@@ -21,7 +24,7 @@ def listar(request):
 
     linhas = listar_notificacoes_utilizador(request.user.id, apenas_nao_lidas)
 
-    return Response([
+    notificacoes = [
         {
             'id': linha[0],
             'titulo': linha[1],
@@ -30,9 +33,23 @@ def listar(request):
             'data': linha[4],
             'id_encomenda': linha[5],
             'categoria': linha[6],
+            'pedido': None,
         }
         for linha in linhas
-    ])
+    ]
+
+    # Administrador: cada notificação de um pedido leva os dados atuais desse
+    # pedido (situação, cliente, motivo...) para mostrar e para abrir.
+    if request.user.tipo_utilizador == TIPO_ADMINISTRADOR:
+        pedidos = pedidos_das_notificacoes(n['titulo'] for n in notificacoes)
+        for notificacao in notificacoes:
+            encontrada = REFERENCIA_PEDIDO.search(notificacao['titulo'] or '')
+            if encontrada and encontrada.group(0) in pedidos:
+                notificacao['pedido'] = dict(
+                    pedidos[encontrada.group(0)], referencia=encontrada.group(0)
+                )
+
+    return Response(notificacoes)
 
 
 @api_view(['GET'])

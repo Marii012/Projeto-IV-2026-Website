@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.basedados import (
+    notificar_nova_encomenda,
     TIPO_ADMINISTRADOR,
     TIPO_CLIENTE,
     aprovar_encomenda,
@@ -189,6 +190,10 @@ def criar(request):
             data_limite = None
             if request.user.tipo_utilizador == TIPO_ADMINISTRADOR:
                 data_limite = aprovar_encomenda(id_encomenda, request.user.id)
+
+        # Fica à espera de aprovação: os administradores são notificados.
+        if data_limite is None:
+            notificar_nova_encomenda(id_encomenda, request.user.id, request.user.nome)
 
         return Response({
             'mensagem': 'Encomenda criada com sucesso.',

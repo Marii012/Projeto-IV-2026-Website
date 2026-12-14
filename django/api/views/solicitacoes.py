@@ -4,6 +4,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.basedados import (
+    notificar_nova_solicitacao,
     listar_solicitacoes,
     obter_solicitacao,
     listar_solicitacoes_cliente,
@@ -141,6 +142,14 @@ def criar(request):
             request.data.get('id_motivo'),
             request.data.get('descricao'),
             request.data.get('trabalhos', [])
+        )
+
+        # Os administradores recebem uma notificação do novo pedido.
+        notificar_nova_solicitacao(
+            id_solicitacao, id_encomenda, request.user.id,
+            request.data.get('id_tipo_solicitacao'),
+            request.data.get('id_motivo'),
+            request.data.get('descricao'),
         )
 
         return Response({

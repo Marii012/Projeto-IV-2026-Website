@@ -135,20 +135,6 @@
                 {% endif %}
             </a>
 
-            {% if tipo != 2 %}
-
-            <!-- ALTERAR PALAVRA-PASSE (todos os perfis) -->
-
-            <a
-                class="nav-link {% if request.resolver_match.url_name == 'alterar_password' %}active{% endif %}"
-                href="{% url 'alterar_password' %}"
-            >
-                <span class="nav-icon">⚙</span>
-                <span>Alterar palavra-passe</span>
-            </a>
-
-            {% endif %}
-        
         {% endwith %}
 
     </nav>

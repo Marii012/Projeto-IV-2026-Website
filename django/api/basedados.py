@@ -11,7 +11,7 @@ from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.db import IntegrityError, connection, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.utils import timezone
 
 
@@ -2582,6 +2582,167 @@ def marcar_todas_notificacoes_lidas(id_utilizador):
             WHERE id_utilizador = %s AND lida = FALSE
         """, [id_utilizador])
         return cursor.rowcount
+
+
+# ==============================================================
+# NOTIFICAÇÕES DE NOVOS PEDIDOS (para os administradores)
+# ==============================================================
+
+# Cada notificação de um pedido leva a referência no título (ex.:
+# "Pedido de reabertura · REA-0003"); é por ela que a página de
+# notificações sabe para que pedido levar quem clica.
+REFERENCIA_PEDIDO = re.compile(r'\b(CLI|COL|ENC|REA|CAN)-(\d+)\b')
+
+
+def _categoria_notificacao_pedidos(cursor):
+    """Categoria a usar nas notificações de pedidos: a primeira da tabela
+    categoria_notificacao cuja descrição fala de pedidos/solicitações.
+    Não cria categorias: se não houver nenhuma, fica sem categoria."""
+    cursor.execute("""
+        SELECT id FROM categoria_notificacao
+        WHERE LOWER(descricao) LIKE '%%pedido%%'
+           OR LOWER(descricao) LIKE '%%solicita%%'
+        ORDER BY id
+        LIMIT 1
+    """)
+    linha = cursor.fetchone()
+    return linha[0] if linha else None
+
+
+def notificar_administradores(titulo, descricao, id_encomenda=None, excluir=None):
+    """Cria uma notificação (não lida) para cada administrador ativo, menos
+    para quem fez o pedido (excluir). Se a base de dados já tiver criado,
+    neste último minuto, uma notificação desta encomenda para esse
+    administrador (sp_notificar), não repete. Nunca impede o pedido de ficar
+    gravado: se a notificação falhar, o erro é ignorado."""
+    titulo = (titulo or '')[:150]
+
+    try:
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                id_categoria = _categoria_notificacao_pedidos(cursor)
+                cursor.execute("""
+                    INSERT INTO notificacao (
+                        titulo, descricao, lida, data,
+                        id_utilizador, id_encomenda, id_categoria
+                    )
+                    SELECT %s, %s, FALSE, NOW(), u.id, %s, %s
+                    FROM utilizador u
+                    WHERE u.id_tipo_utilizador = %s
+                      AND u.id_estado IN %s
+                      AND u.id <> COALESCE(%s, 0)
+                      AND NOT EXISTS (
+                          SELECT 1 FROM notificacao n
+                          WHERE n.id_utilizador = u.id
+                            AND (n.titulo = %s
+                                 -- Criada pela BD (sem a referência no título)
+                                 -- para esta encomenda, há menos de um minuto.
+                                 OR (%s IS NOT NULL
+                                     AND n.id_encomenda = %s
+                                     AND n.titulo !~ '(CLI|COL|ENC|REA|CAN)-[0-9]+'
+                                     AND n.data >= NOW() - INTERVAL '1 minute'))
+                      )
+                """, [
+                    titulo, descricao, id_encomenda, id_categoria,
+                    TIPO_ADMINISTRADOR, ESTADOS_AUTORIZADOS, excluir,
+                    titulo, id_encomenda, id_encomenda,
+                ])
+    except DatabaseError:
+        pass
+
+
+def notificar_nova_conta(id_utilizador, nome, email):
+    notificar_administradores(
+        f'Novo cliente registado · CLI-{id_utilizador:04d}',
+        f'{nome} ({email}) registou-se e aguarda a aprovação da conta.',
+    )
+
+
+def notificar_nova_encomenda(id_encomenda, id_criador, nome_criador):
+    notificar_administradores(
+        f'Nova encomenda · ENC-{id_encomenda:03d}',
+        f'Encomenda criada por {nome_criador}. Aguarda a tua autorização.',
+        id_encomenda=id_encomenda,
+        excluir=id_criador,
+    )
+
+
+def notificar_nova_solicitacao(id_solicitacao, id_encomenda, id_solicitante,
+                               id_tipo_solicitacao, id_motivo, descricao):
+    reabertura = False
+    for chave, tipo in opcoes_solicitacao().items():
+        if tipo.get('id_tipo') == id_tipo_solicitacao:
+            reabertura = chave.startswith('reab')
+
+    motivo = obter_motivo_solicitacao(id_motivo) if isinstance(id_motivo, int) else None
+    texto = f'Motivo: {motivo[1]}' if motivo else 'Motivo não indicado'
+    if (descricao or '').strip():
+        texto += f'\n{descricao.strip()}'
+
+    notificar_administradores(
+        f"{'Pedido de reabertura' if reabertura else 'Pedido de cancelamento'} · "
+        f"{'REA' if reabertura else 'CAN'}-{id_solicitacao:04d}",
+        texto,
+        id_encomenda=id_encomenda,
+        excluir=id_solicitante,
+    )
+
+
+def _situacao_conta(id_estado):
+    if id_estado == ESTADO_PENDENTE:
+        return 'pendente'
+    return 'autorizado' if id_estado in ESTADOS_AUTORIZADOS else 'nao_autorizado'
+
+
+def pedidos_das_notificacoes(titulos):
+    """Para as notificações do administrador: a partir da referência que vem
+    no título, devolve {referencia: {'separador', 'dados'}} com os dados
+    atuais de cada pedido (os mesmos da página Pedidos, com a situação)."""
+    referencias = {}
+    for titulo in titulos:
+        encontrada = REFERENCIA_PEDIDO.search(titulo or '')
+        if encontrada:
+            referencias[encontrada.group(0)] = (encontrada.group(1), int(encontrada.group(2)))
+
+    prefixos = {prefixo for prefixo, _ in referencias.values()}
+    resultado = {}
+
+    if prefixos & {'CLI', 'COL'}:
+        ids = [i for prefixo, i in referencias.values() if prefixo in ('CLI', 'COL')]
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT u.id, u.nome, u.email, u.data_registo, u.id_tipo_utilizador,
+                       c.nif, c.telefone, u.id_estado
+                FROM utilizador u
+                LEFT JOIN cliente c ON c.id_utilizador = u.id
+                WHERE u.id = ANY(%s)
+            """, [ids])
+            for linha in cursor.fetchall():
+                cliente = linha[4] == TIPO_CLIENTE
+                resultado[f"{'CLI' if cliente else 'COL'}-{linha[0]:04d}"] = {
+                    'separador': 'clientes',
+                    'dados': {
+                        'id': linha[0], 'nome': linha[1], 'email': linha[2],
+                        'data_registo': linha[3],
+                        'tipo': 'cliente' if cliente else 'colaborador',
+                        'nif': linha[5], 'telefone': linha[6],
+                        'situacao': _situacao_conta(linha[7]),
+                    },
+                }
+
+    if 'ENC' in prefixos:
+        for encomenda in listar_pedidos_encomendas('todos'):
+            if encomenda['referencia'] in referencias:
+                resultado[encomenda['referencia']] = {'separador': 'encomendas', 'dados': encomenda}
+
+    for prefixo, separador in (('REA', 'reabertura'), ('CAN', 'cancelamentos')):
+        if prefixo in prefixos:
+            for solicitacao in listar_pedidos_solicitacoes(separador, 'todos'):
+                referencia = f"{prefixo}-{solicitacao['id']:04d}"
+                if referencia in referencias:
+                    resultado[referencia] = {'separador': separador, 'dados': solicitacao}
+
+    return resultado
 
 
 # ==============================================================

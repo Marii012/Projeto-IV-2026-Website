@@ -10,8 +10,16 @@ from .views import (
     execucoes_etapa,
     servicos,
 )
+# O ficheiro das notificações tem acentos no nome (api/views/notificações.py).
+from .views import notificações as notificacoes
 
 urlpatterns = [
+    # Notificações (cada utilizador só vê as suas)
+    path('notificacoes/', notificacoes.listar, name='api_notificacoes'),
+    path('notificacoes/contar/', notificacoes.contar, name='api_notificacoes_contar'),
+    path('notificacoes/ler_todas/', notificacoes.ler_todas, name='api_notificacoes_ler_todas'),
+    path('notificacoes/<int:id>/ler/', notificacoes.ler, name='api_notificacao_ler'),
+
     # Utilizadores
     path('utilizadores/', utilizadores.listar, name='api_utilizadores'),
     path('utilizadores/painel/', utilizadores.painel, name='api_utilizadores_painel'),

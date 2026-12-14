@@ -12,6 +12,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from laboratorio.api_client import ApiError, api
@@ -1895,7 +1896,15 @@ def utilizadores_admin(request):
 # ==============================================================
 
 def _voltar_as_notificacoes(request):
-    """Volta à lista, mantendo o filtro "não lidas" se estava ativo."""
+    """Depois de marcar como lida: vai para o pedido da notificação (se o
+    pedido indicar um endereço deste site) ou volta à lista."""
+    destino = request.POST.get('ir', '')
+
+    if destino.startswith('/') and url_has_allowed_host_and_scheme(
+        destino, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(destino)
+
     destino = reverse('notificacoes')
 
     if request.POST.get('filtro') == 'nao_lidas':
@@ -1904,21 +1913,73 @@ def _voltar_as_notificacoes(request):
     return redirect(destino)
 
 
+# Filtro da página de notificações (o administrador filtra também pelo tipo de pedido).
+FILTROS_NOTIFICACOES = [('todas', 'Todas as notificações'), ('nao_lidas', 'Não lidas')]
+FILTROS_NOTIFICACOES_ADMIN = FILTROS_NOTIFICACOES + [
+    ('clientes', 'Contas de clientes'),
+    ('encomendas', 'Encomendas'),
+    ('reabertura', 'Pedidos de reabertura'),
+    ('cancelamentos', 'Pedidos de cancelamento'),
+]
+
+
+def _cartao_notificacao(notificacao):
+    """Cartão da página de notificações. Se for de um pedido (administrador),
+    mostra o pedido como na página Pedidos e leva até ele ao clicar."""
+    pedido = notificacao.get('pedido')
+
+    if pedido:
+        separador = pedido['separador']
+        if separador == 'clientes':
+            cartao = _cartao_conta(pedido['dados'])
+        elif separador == 'encomendas':
+            cartao = _cartao_encomenda(pedido['dados'])
+        else:
+            cartao = _cartao_solicitacao(pedido['dados'], separador)
+        cartao['etiqueta'] = ETIQUETA_SITUACAO.get(cartao['situacao'], '')
+        cartao['ir'] = reverse('pedidos_admin') + '?' + urlencode({
+            'separador': separador, 'situacao': 'todos', 'pesquisa': pedido['referencia'],
+        })
+        cartao['filtro'] = separador
+    else:
+        linhas = [linha for linha in (notificacao.get('descricao') or '').splitlines() if linha.strip()]
+        id_encomenda = notificacao.get('id_encomenda')
+        cartao = {
+            'referencia': f'ENC-{id_encomenda:03d}' if id_encomenda else '',
+            'situacao': '',
+            'etiqueta': '',
+            'titulo': notificacao.get('titulo') or '',
+            'subtitulo': _quando(notificacao.get('data')),
+            'quem': notificacao.get('categoria') or (linhas.pop(0) if len(linhas) > 1 else ''),
+            'detalhes': linhas,
+            'ir': '',
+            'filtro': 'outras',
+        }
+
+    cartao['id_notificacao'] = notificacao['id']
+    cartao['lida'] = bool(notificacao.get('lida'))
+    # "NOVA" nas notificações quer dizer "por ler".
+    cartao['nova'] = not cartao['lida']
+    cartao['quando'] = _quando(notificacao.get('data'))
+    cartao['texto'] = ' '.join(
+        [cartao['referencia'], cartao['titulo'], cartao['subtitulo'], cartao['quem']]
+        + list(cartao['detalhes'])
+    )
+    return cartao
+
+
 @requer_tipo(1, 2, 3)
 def notificacoes(request):
-    filtro = 'nao_lidas' if request.GET.get('filtro') == 'nao_lidas' else 'todas'
-    lista = []
+    e_admin = request.session.get('tipo_utilizador_id') == 1
+    filtros = FILTROS_NOTIFICACOES_ADMIN if e_admin else FILTROS_NOTIFICACOES
+    filtro = request.GET.get('filtro', 'todas')
+    if filtro not in dict(filtros):
+        filtro = 'todas'
+    cartoes = []
 
     try:
-        lista = api(
-            'GET', '/notificacoes/', request,
-            params={'filtro': filtro}
-        )
-
-        # A API envia a data em texto; converte para o template a formatar.
-        for notificacao in lista:
-            if isinstance(notificacao.get('data'), str):
-                notificacao['data'] = parse_datetime(notificacao['data'])
+        lista = api('GET', '/notificacoes/', request)
+        cartoes = [_cartao_notificacao(notificacao) for notificacao in lista]
 
     except ApiError as erro:
         if erro.status == 401:
@@ -1928,7 +1989,12 @@ def notificacoes(request):
     return render(
         request,
         'laboratorio/dashboard/notificacoes.html',
-        {'notificacoes': lista, 'filtro': filtro}
+        {
+            'notificacoes': cartoes,
+            'filtros': filtros,
+            'filtro': filtro,
+            'por_ler': sum(1 for cartao in cartoes if not cartao['lida']),
+        }
     )
 
 
@@ -1940,7 +2006,9 @@ def notificacao_ler(request, id):
     except ApiError as erro:
         if erro.status == 401:
             return _sessao_invalida(request)
-        messages.error(request, erro.detalhe)
+        # Já lida ou não encontrada: segue na mesma para o pedido.
+        if erro.status != 404:
+            messages.error(request, erro.detalhe)
 
     return _voltar_as_notificacoes(request)
 
