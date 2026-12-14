@@ -28,5 +28,6 @@ urlpatterns = [
     path('dashboard/notificacoes/ler_todas/', views.notificacoes_ler_todas, name='notificacoes_ler_todas'),
     path('dashboard/notificacoes/<int:id>/ler/', views.notificacao_ler, name='notificacao_ler'),
 
+    path('dashboard/perfil/', views.perfil, name='perfil'),
     path('conta/palavra-passe/', views.alterar_password, name='alterar_password'),
 ]

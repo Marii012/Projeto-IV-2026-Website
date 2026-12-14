@@ -1,0 +1,179 @@
+/* Página de perfil (todos os perfis) */
+
+.perfil { font-family: 'Outfit', sans-serif; color: #1A1410; }
+
+.perfil-voltar {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 28px;
+    color: #8C7B6B;
+    font-size: 0.85rem;
+    letter-spacing: 0.14em;
+    text-decoration: none;
+}
+.perfil-voltar:hover { color: #B28D38; }
+
+.perfil-cartao { background: #FFFFFF; border: 1px solid #F1E6C9; }
+
+.perfil-topo {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+    padding: 34px 40px;
+    border-bottom: 1px solid #F1E6C9;
+}
+
+.perfil-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 80px;
+    height: 80px;
+    flex-shrink: 0;
+    color: #FFFFFF;
+    background: #C9A84C;
+    border-radius: 50%;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.9rem;
+}
+
+.perfil-identidade { min-width: 0; }
+
+.perfil-nome {
+    margin: 0 0 10px;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+.perfil-papel {
+    display: inline-block;
+    padding: 6px 13px;
+    color: #C9A84C;
+    border: 1px solid #E5CF8C;
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+}
+
+.perfil-menu { margin-left: auto; align-self: flex-start; }
+
+.perfil-mais {
+    width: 50px;
+    height: 50px;
+    color: #5C5248;
+    background: #FFFFFF;
+    border: 1px solid #F1E6C9;
+    font-size: 1.5rem;
+    letter-spacing: 0.05em;
+    line-height: 1;
+}
+.perfil-mais:hover,
+.perfil-mais[aria-expanded="true"] { border-color: #C9A84C; color: #B28D38; }
+
+.perfil-menu .dropdown-menu {
+    min-width: 220px;
+    padding: 6px 0;
+    border: 1px solid #F1E6C9;
+    border-radius: 0;
+    box-shadow: 0 10px 30px rgba(26, 20, 16, 0.08);
+    font-family: 'Outfit', sans-serif;
+}
+.perfil-menu .dropdown-item { padding: 10px 18px; color: #1A1410; font-size: 0.92rem; }
+.perfil-menu .dropdown-item:hover,
+.perfil-menu .dropdown-item:focus { color: #1A1410; background: #F7F4EE; }
+.perfil-menu form { margin: 0; }
+
+.perfil-dados {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
+}
+.perfil-dados > div { padding: 32px 40px; }
+.perfil-dados > div + div { border-left: 1px solid #F1E6C9; }
+.perfil-dados dt { margin-bottom: 14px; color: #8C7B6B; font-size: 0.75rem; font-weight: 400; letter-spacing: 0.12em; }
+.perfil-dados dd { margin: 0; font-size: 1.05rem; font-weight: 500; overflow-wrap: anywhere; }
+
+@media (max-width: 700px) {
+    .perfil-topo { flex-wrap: wrap; padding: 26px 22px; gap: 18px; }
+    .perfil-avatar { width: 64px; height: 64px; font-size: 1.5rem; }
+    .perfil-dados { grid-template-columns: 1fr; }
+    .perfil-dados > div { padding: 24px 22px; }
+    .perfil-dados > div + div { border-left: 0; border-top: 1px solid #F1E6C9; }
+}
+
+/* Dados do cliente: NIF, telefone e moradas */
+.perfil-dados > div:nth-child(n + 3) { border-top: 1px solid #F1E6C9; }
+.perfil-dados > div:nth-child(odd) { border-left: 0; }
+.perfil-dados > div:nth-child(even) { border-left: 1px solid #F1E6C9; }
+.perfil-dados > .perfil-largo { grid-column: 1 / -1; border-left: 0; }
+.perfil-morada { display: block; }
+.perfil-morada + .perfil-morada { margin-top: 8px; }
+
+.perfil-menu .dropdown-item { width: 100%; text-align: left; background: none; border: 0; }
+.perfil-menu .dropdown-divider { margin: 6px 0; border-color: #F1E6C9; }
+
+/* Modais */
+.perfil-modal { font-family: 'Outfit', sans-serif; border-radius: 0; }
+.perfil-modal .modal-header { padding: 24px 28px 18px; border-bottom: 1px solid #F1E6C9; }
+.perfil-modal .modal-title { font-family: 'Playfair Display', Georgia, serif; font-size: 1.4rem; font-weight: 400; }
+.perfil-modal .modal-body { display: flex; flex-direction: column; gap: 18px; padding: 22px 28px; }
+.perfil-modal .modal-footer { gap: 8px; padding: 18px 28px 22px; border-top: 1px solid #F1E6C9; }
+.perfil-modal .modal-footer > * { margin: 0; }
+
+.perfil-campo { display: flex; flex-direction: column; gap: 7px; margin: 0; }
+.perfil-campo > span { color: #C9A84C; font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; }
+.perfil-campo input {
+    height: 50px;
+    padding: 0 16px;
+    color: #1A1410;
+    background: #FFFFFF;
+    border: 1px solid #E5CF8C;
+    border-radius: 0;
+    outline: none;
+    font-family: inherit;
+    font-size: 1rem;
+}
+.perfil-campo input:focus { border-color: #C9A84C; box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.15); }
+.perfil-campo small { color: #8C7B6B; font-size: 0.8rem; }
+
+.perfil-campos-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.perfil-campo input { width: 100%; min-width: 0; box-sizing: border-box; }
+
+.perfil-moradas { display: flex; flex-direction: column; gap: 8px; }
+.perfil-morada-linha { display: flex; gap: 8px; }
+.perfil-morada-linha input[type="text"] { flex: 1; min-width: 0; }
+.perfil-tirar-morada {
+    width: 50px;
+    flex-shrink: 0;
+    color: #8C7B6B;
+    background: #FFFFFF;
+    border: 1px solid #EBD9A9;
+    font-size: 1.3rem;
+}
+.perfil-tirar-morada:hover { color: #B3261E; border-color: #B3261E; }
+.perfil-mais-morada {
+    align-self: flex-start;
+    padding: 4px 0;
+    color: #B28D38;
+    background: none;
+    border: 0;
+    font-size: 0.88rem;
+}
+.perfil-mais-morada:hover { color: #1A1410; text-decoration: underline; }
+
+.perfil-confirmar { padding-top: 18px; border-top: 1px dashed #EBD9A9; }
+.perfil-aviso { margin: 0; color: #8C7B6B; font-size: 0.85rem; }
+
+.perfil-btn-cancelar,
+.perfil-btn-guardar { height: 46px; padding: 0 26px; border: 1px solid; border-radius: 0; font-size: 0.85rem; letter-spacing: 0.1em; }
+.perfil-btn-cancelar { color: #5C5248; background: #FFFFFF; border-color: #EBD9A9; }
+.perfil-btn-guardar  { color: #1A1410; background: #C9A84C; border-color: #C9A84C; font-weight: 600; }
+.perfil-btn-guardar:disabled { opacity: 0.6; }
+
+@media (max-width: 700px) {
+    .perfil-dados > div:nth-child(even) { border-left: 0; }
+    .perfil-dados > div + div { border-top: 1px solid #F1E6C9; }
+    .perfil-campos-dois { grid-template-columns: 1fr; }
+}

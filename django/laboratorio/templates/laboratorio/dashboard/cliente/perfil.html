@@ -1,0 +1,17 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block title %}Perfil | Cliente{% endblock %}
+
+{% block extra_css %}
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'laboratorio/css/components/perfil.css' %}?v=3">
+{% endblock %}
+
+{% block content %}
+{% include 'laboratorio/components/perfil.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'laboratorio/js/components/perfil.js' %}?v=1"></script>
+{% endblock %}

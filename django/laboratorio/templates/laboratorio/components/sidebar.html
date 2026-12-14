@@ -158,29 +158,36 @@
 
     <div class="admin-user">
 
-        <div class="admin-avatar">
-            {{ request.session.utilizador_nome|first|upper }}
-        </div>
+        <!-- O nome abre a página de perfil -->
+        <a href="{% url 'perfil' %}"
+           class="admin-user-link {% if request.resolver_match.url_name == 'perfil' %}active{% endif %}"
+           title="Ver o meu perfil">
 
-        <div class="admin-user-info">
-
-            <div class="admin-user-name text-truncate">
-                {{ request.session.utilizador_nome }}
+            <div class="admin-avatar">
+                {{ request.session.utilizador_nome|first|upper }}
             </div>
 
-            <div class="admin-user-role">
+            <div class="admin-user-info">
 
-                {% if request.session.tipo_utilizador_id == 1 %}
-                    Administrador
-                {% elif request.session.tipo_utilizador_id == 2 %}
-                    Colaborador
-                {% elif request.session.tipo_utilizador_id == 3 %}
-                    Cliente
-                {% endif %}
+                <div class="admin-user-name text-truncate">
+                    {{ request.session.utilizador_nome }}
+                </div>
+
+                <div class="admin-user-role">
+
+                    {% if request.session.tipo_utilizador_id == 1 %}
+                        Administrador
+                    {% elif request.session.tipo_utilizador_id == 2 %}
+                        Colaborador
+                    {% elif request.session.tipo_utilizador_id == 3 %}
+                        Cliente
+                    {% endif %}
+
+                </div>
 
             </div>
 
-        </div>
+        </a>
 
         <!-- TERMINAR SESSÃO -->
 

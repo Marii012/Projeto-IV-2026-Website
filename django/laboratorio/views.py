@@ -1959,12 +1959,106 @@ def notificacoes_ler_todas(request):
 
 
 # ==============================================================
+# PERFIL (todos os perfis: abre-se no nome do utilizador, no menu lateral)
+# ==============================================================
+
+PERFIL_POR_TIPO = {
+    1: ('laboratorio/dashboard/admin/perfil.html', 'Administrador'),
+    2: ('laboratorio/dashboard/colaborador/perfil.html', 'Colaborador'),
+    3: ('laboratorio/dashboard/cliente/perfil.html', 'Cliente'),
+}
+
+
+@requer_tipo(1, 2, 3)
+def perfil(request):
+    """Os dados da conta de quem tem a sessão iniciada (vêm da API). As
+    alterações fazem-se em modais que pedem sempre a palavra-passe atual:
+    administrador e colaborador mudam o email; o cliente muda também o NIF,
+    o telefone e as moradas. A palavra-passe muda-se em alterar_password."""
+    tipo = request.session.get('tipo_utilizador_id')
+    abrir = request.GET.get('abrir', '')
+    if abrir not in MODAIS_PERFIL:
+        abrir = ''
+    dados_form = None
+
+    if request.method == 'POST' and request.POST.get('acao') == 'dados':
+        corpo = {
+            'password_atual': request.POST.get('password_atual', ''),
+            'email': request.POST.get('email', '').strip(),
+        }
+        if tipo == 3:
+            corpo.update({
+                'telefone': request.POST.get('telefone', '').strip(),
+                'nif': request.POST.get('nif', '').strip(),
+                'moradas': _moradas_do_post(request),
+            })
+        try:
+            api('POST', '/perfil/editar/', request, json=corpo)
+            messages.success(request, 'Dados atualizados.' if tipo == 3 else 'E-mail atualizado.')
+            return redirect('perfil')
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            # Volta a abrir o modal com o que foi escrito (menos a palavra-passe).
+            messages.error(request, erro.detalhe)
+            abrir = 'dados'
+            dados_form = corpo
+
+    try:
+        dados = api('GET', '/perfil/', request)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        return redirect(DASHBOARD_POR_TIPO.get(tipo, 'entrar'))
+
+    tipo = dados.get('id_tipo_utilizador')
+    template, papel = PERFIL_POR_TIPO[tipo]
+    nome = dados.get('nome') or ''
+    perfil_dados = {
+        'nome': nome,
+        'inicial': nome[:1].upper(),
+        'email': dados.get('email') or '',
+        'papel': papel,
+        'e_cliente': tipo == 3,
+        'nif': dados.get('nif') or '',
+        'telefone': dados.get('telefone') or '',
+        'moradas': dados.get('moradas') or [],
+    }
+
+    # O formulário começa com os dados atuais (ou com o que se escreveu, depois de um erro).
+    formulario = {
+        'email': perfil_dados['email'],
+        'nif': perfil_dados['nif'],
+        'telefone': perfil_dados['telefone'],
+        'moradas': perfil_dados['moradas'] or [{'id': '', 'morada': ''}],
+    }
+    if dados_form is not None:
+        formulario.update({k: v for k, v in dados_form.items() if k != 'password_atual'})
+        if tipo == 3:
+            formulario['moradas'] = dados_form.get('moradas') or [{'id': '', 'morada': ''}]
+
+    return render(request, template, {
+        'perfil': perfil_dados,
+        'formulario': formulario,
+        'abrir': abrir,
+        'max_moradas': MAX_MORADAS_PERFIL,
+        'url_dashboard': reverse(DASHBOARD_POR_TIPO[tipo]),
+    })
+
+
+MODAIS_PERFIL = ('dados', 'palavra_passe')
+MAX_MORADAS_PERFIL = 4
+
+
+# ==============================================================
 # ALTERAR PALAVRA-PASSE (todos os perfis)
 # ==============================================================
 
 @requer_tipo(1, 2, 3)
 def alterar_password(request):
-    pagina = 'laboratorio/dashboard/alterar_password.html'
+    # A palavra-passe muda-se num modal da página de perfil.
+    modal = reverse('perfil') + '?abrir=palavra_passe'
 
     if request.method == 'POST':
         try:
@@ -1980,7 +2074,7 @@ def alterar_password(request):
             if erro.status == 401:
                 return _sessao_invalida(request)
             messages.error(request, erro.detalhe)
-            return render(request, pagina, status=429 if erro.status == 429 else 200)
+            return redirect(modal)
 
         # A API devolve um token novo: esta sessão continua e todas as outras
         # (outros dispositivos, ou um atacante) deixam de servir.
@@ -1988,6 +2082,6 @@ def alterar_password(request):
         request.session.cycle_key()
 
         messages.success(request, 'Palavra-passe alterada com sucesso.')
-        return redirect('alterar_password')
+        return redirect('perfil')
 
-    return render(request, pagina)
+    return redirect(modal)

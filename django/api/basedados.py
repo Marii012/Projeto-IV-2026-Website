@@ -2918,6 +2918,64 @@ def atualizar_utilizador_admin(id_utilizador, nome, email, id_estado,
 
 
 # ==============================================================
+# O MEU PERFIL (cada utilizador vê e altera a sua própria conta)
+# ==============================================================
+
+def obter_perfil(id_utilizador):
+    """Dados da própria conta: nome, email e tipo; nos clientes também NIF,
+    telefone e moradas. None se o utilizador não existir."""
+    utilizador = obter_utilizador(id_utilizador)
+    if utilizador is None:
+        return None
+
+    perfil = {
+        'id': utilizador[0],
+        'nome': utilizador[1],
+        'email': utilizador[2],
+        'id_tipo_utilizador': utilizador[6],
+    }
+    if utilizador[6] == TIPO_CLIENTE:
+        detalhe = obter_utilizador_detalhe(id_utilizador) or {}
+        perfil.update({
+            'nif': detalhe.get('nif') or '',
+            'telefone': detalhe.get('telefone') or '',
+            'moradas': detalhe.get('moradas') or [],
+        })
+    return perfil
+
+
+def atualizar_perfil(id_utilizador, email, telefone=None, nif=None, moradas=None):
+    """A própria pessoa altera a sua conta (a palavra-passe atual é confirmada
+    pela API antes). Administrador e colaborador só mudam o email; o cliente
+    muda também o NIF, o telefone e as moradas. Levanta ValueError com a
+    mensagem a mostrar."""
+    utilizador = obter_utilizador(id_utilizador)
+    if utilizador is None:
+        raise ValueError('Utilizador não encontrado.')
+
+    if utilizador[6] == TIPO_CLIENTE:
+        # As mesmas validações (email, NIF, telefone, moradas) da edição do
+        # administrador; o nome e o estado ficam como estão.
+        atualizar_utilizador_admin(
+            id_utilizador, nome=utilizador[1], email=email, id_estado=utilizador[7],
+            telefone=telefone, nif=nif, moradas=moradas,
+        )
+        return
+
+    email = limpar(email)
+    validar_email(email)
+    existente = obter_utilizador_por_email(email)
+    if existente is not None and existente[0] != id_utilizador:
+        raise ValueError('Este email já está associado a outro utilizador.')
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE utilizador SET email = %s WHERE id = %s", [email, id_utilizador])
+    except IntegrityError:
+        raise ValueError('Este email já está associado a outro utilizador.')
+
+
+# ==============================================================
 # OPERAÇÕES COMPOSTAS (várias tabelas numa só transação)
 # ==============================================================
 
