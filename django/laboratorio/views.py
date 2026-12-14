@@ -206,10 +206,219 @@ def logout(request):
 
 @requer_tipo(1)
 def dashboard_admin(request):
+    """Painel do administrador: totais, os trabalhos por atribuir (ninguém
+    tem etapas deles assumidas; cada um leva ao trabalho detalhe e deixa
+    assumir ou encaminhar a etapa) e os pedidos que aguardam decisão."""
+    try:
+        painel = api('GET', '/trabalhos/painel/', request)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        painel = {'totais': {}, 'trabalhos': []}
+
+    # Só os trabalhos com etapa disponível e sem ninguém atribuído (os que
+    # têm uma etapa em curso ou em espera estão com alguém).
+    trabalhos = [
+        _cartao_trabalho_painel(t) for t in painel.get('trabalhos', [])
+        if t.get('situacao') == 'disponivel'
+    ]
+
+    tipos = sorted({t['tipo_trabalho'] for t in trabalhos if t['tipo_trabalho']}, key=str.casefold)
+    estados = sorted({t['estado'] for t in trabalhos if t['estado']}, key=str.casefold)
+    filtros = {
+        'tipo': request.GET.get('tipo', '').strip(),
+        'prioridade': request.GET.get('prioridade', '').strip(),
+        'estado': request.GET.get('estado', '').strip(),
+        'q': request.GET.get('q', '').strip()[:100],
+    }
+
+    termo = filtros['q'].casefold()
+    filtrados = [
+        t for t in trabalhos
+        if (not filtros['tipo'] or t['tipo_trabalho'] == filtros['tipo'])
+        and (not filtros['prioridade'] or t['prioridade'] == filtros['prioridade'])
+        and (not filtros['estado'] or t['estado'] == filtros['estado'])
+        and (not termo or termo in t['pesquisa'])
+    ]
+    filtrados.sort(key=lambda t: t['ordem_prazo'])     # o prazo mais próximo primeiro
+
+    paginator = Paginator(filtrados, TRABALHOS_POR_PAGINA_PAINEL)
+    pagina = paginator.get_page(request.GET.get('page'))
+
+    def url_pagina(numero):
+        parametros = request.GET.copy()
+        parametros['page'] = numero
+        return '?' + parametros.urlencode()
+
+    colaboradores = []
+    if pagina.object_list:
+        try:
+            colaboradores = api('GET', '/colaboradores/ativos/', request).get('colaboradores', [])
+        except ApiError:
+            colaboradores = []
+
+    pedidos, total_pedidos = _pedidos_pendentes(request)
+
+    totais = painel.get('totais', {})
     return render(
         request,
-        'laboratorio/dashboard/admin/dashboard_admin.html'
+        'laboratorio/dashboard/admin/dashboard_admin.html',
+        {
+            'totais': [
+                {'chave': 'disponivel', 'rotulo': 'Disponíveis', 'valor': totais.get('disponiveis', 0)},
+                {'chave': 'em_curso', 'rotulo': 'Em curso', 'valor': totais.get('em_curso', 0)},
+                {'chave': 'em_espera', 'rotulo': 'Em espera', 'valor': totais.get('em_espera', 0)},
+                {'chave': 'concluidas', 'rotulo': 'Concluídas hoje', 'valor': totais.get('concluidas_hoje', 0)},
+            ],
+            'trabalhos': pagina.object_list,
+            'tipos': tipos,
+            'prioridades': PRIORIDADES_PAINEL,
+            'estados': estados,
+            'filtros': filtros,
+            'colaboradores': colaboradores,
+            'pedidos': pedidos,
+            'total_pedidos': total_pedidos,
+            'paginacao': {
+                'total': paginator.count,
+                'de': pagina.start_index(),
+                'ate': pagina.end_index(),
+                'paginas': [
+                    {'numero': n, 'url': url_pagina(n), 'atual': n == pagina.number}
+                    for n in paginator.page_range
+                ] if paginator.num_pages > 1 else [],
+                'anterior_url': url_pagina(pagina.previous_page_number()) if pagina.has_previous() else None,
+                'seguinte_url': url_pagina(pagina.next_page_number()) if pagina.has_next() else None,
+            },
+        }
     )
+
+
+TRABALHOS_POR_PAGINA_PAINEL = 5
+
+SITUACOES_PAINEL = {
+    'disponivel': 'Etapa disponível',
+    'em_curso': 'Em curso',
+    'em_espera': 'Em espera',
+    'por_concluir': 'Etapas concluídas',
+    'bloqueado': 'Sem etapa disponível',
+}
+
+PRIORIDADES_PAINEL = ['Alta', 'Média', 'Baixa']
+
+
+def _dias_uteis_ate(data):
+    """Dias úteis (segunda a sexta) de hoje até `data` (negativo se já passou)."""
+    hoje = timezone.localdate()
+    if data == hoje:
+        return 0
+    passo = 1 if data > hoje else -1
+    dias, dia = 0, hoje
+    while dia != data:
+        dia += timedelta(days=passo)
+        if dia.weekday() < 5:
+            dias += passo
+    return dias
+
+
+def _prazo_e_prioridade(valor):
+    """('Hoje', 'Alta'), ('Amanhã', ...), ('Atrasado · 12 Dez 2026', 'Alta')...
+    A BD não guarda prioridade: vem do prazo (dias úteis que faltam)."""
+    data = _converter_data(valor)
+    if isinstance(data, datetime):
+        data = timezone.localtime(data).date() if timezone.is_aware(data) else data.date()
+    if not data:
+        return 'Sem prazo', ''
+    hoje = timezone.localdate()
+    if data < hoje:
+        texto = f'Atrasado · {_data_curta(data)}'
+    elif data == hoje:
+        texto = 'Hoje'
+    elif data == hoje + timedelta(days=1):
+        texto = 'Amanhã'
+    else:
+        texto = _data_curta(data)
+    dias = _dias_uteis_ate(data)
+    prioridade = 'Alta' if dias <= 1 else ('Média' if dias <= 3 else 'Baixa')
+    return texto, prioridade
+
+
+def _cartao_trabalho_painel(trabalho):
+    """Um trabalho do painel pronto para o template."""
+    prazo, prioridade = _prazo_e_prioridade(trabalho.get('prazo'))
+    dentes = ', '.join(_dentes(trabalho.get('dentes')))
+    etapa = trabalho.get('etapa') or None
+    situacao = trabalho.get('situacao') or 'bloqueado'
+    cartao = {
+        'id': trabalho['id'],
+        'referencia': f"TRB-{str(trabalho['id_encomenda']).zfill(3)}-{trabalho['numero']:02d}",
+        'url': reverse('trabalho_detalhe', args=[trabalho['id']]),
+        'estado': trabalho.get('estado') or '',
+        'classe_estado': _classe_estado(trabalho.get('estado')),
+        'tipo_trabalho': trabalho.get('tipo_trabalho') or '',
+        'descricao': ' · '.join(t for t in (
+            trabalho.get('tipo_trabalho'), f'Dentes {dentes}' if dentes else '') if t),
+        'cliente': trabalho.get('cliente') or '—',
+        'paciente': trabalho.get('paciente') or '',
+        'medico': trabalho.get('medico') or '',
+        'prazo': prazo,
+        'prioridade': prioridade,
+        'classe_prioridade': {'Alta': 'alta', 'Média': 'media', 'Baixa': 'baixa'}.get(prioridade, ''),
+        'ordem_prazo': str(trabalho.get('prazo') or '9999-12-31'),
+        'situacao': situacao,
+        'rotulo_situacao': SITUACOES_PAINEL.get(situacao, ''),
+        'etapa': etapa,
+        'etapas': trabalho.get('etapas') or [],
+    }
+    # Etapas que se podem escolher no "Assumir etapa" do painel.
+    cartao['etapas_json'] = json.dumps([
+        {'id': e['id'], 'nome': f"{e['numero']}. {e['designacao']}"}
+        for e in cartao['etapas']
+    ] if situacao == 'disponivel' else [])
+    if etapa and situacao in ('em_curso', 'em_espera') and etapa.get('responsavel'):
+        cartao['com_quem'] = etapa['responsavel']
+    cartao['pesquisa'] = ' '.join(str(v) for v in (
+        cartao['referencia'], cartao['tipo_trabalho'], cartao['cliente'], cartao['paciente'],
+        cartao['medico'], dentes, (etapa or {}).get('designacao', ''), cartao.get('com_quem', ''),
+    ) if v).casefold()
+    return cartao
+
+
+def _pedidos_pendentes(request, limite=6):
+    """Os pedidos que aguardam decisão (contas, encomendas, reaberturas e
+    cancelamentos), os mais recentes primeiro. Devolve (lista, total)."""
+    pedidos = []
+    fontes = (
+        ('clientes', lambda: [
+            (c.get('data_registo'), _cartao_conta(c))
+            for c in api('GET', '/utilizadores/pendentes/', request)['contas']]),
+        ('encomendas', lambda: [
+            (e.get('data_criacao'), _cartao_encomenda(e))
+            for e in api('GET', '/encomendas/pendentes/', request,
+                         params={'situacao': 'pendentes'})['encomendas']]),
+        ('reabertura', lambda: [
+            (s.get('data_pedido'), _cartao_solicitacao(s, 'reabertura'))
+            for s in api('GET', '/solicitacoes/painel/', request,
+                         params={'tipo': 'reabertura', 'situacao': 'pendentes'})['solicitacoes']]),
+        ('cancelamentos', lambda: [
+            (s.get('data_pedido'), _cartao_solicitacao(s, 'cancelamentos'))
+            for s in api('GET', '/solicitacoes/painel/', request,
+                         params={'tipo': 'cancelamentos', 'situacao': 'pendentes'})['solicitacoes']]),
+    )
+    for separador, obter in fontes:
+        try:
+            for data, cartao in obter():
+                if cartao.get('situacao') != 'pendente':
+                    continue
+                cartao['url'] = (reverse('pedidos_admin') + '?'
+                                 + urlencode({'separador': separador, 'situacao': 'pendentes'}))
+                cartao['quando'] = _quando(data)
+                cartao['ordem'] = str(data or '')
+                pedidos.append(cartao)
+        except (ApiError, KeyError, TypeError):
+            continue      # um tipo de pedido que falhe não estraga o painel
+    pedidos.sort(key=lambda p: p['ordem'], reverse=True)
+    return pedidos[:limite], len(pedidos)
 
 
 @requer_tipo(2)
@@ -1262,6 +1471,9 @@ def trabalho_detalhe(request, id):
             if erro.status == 401:
                 return _sessao_invalida(request)
             messages.error(request, erro.detalhe)
+        # Assumir a partir do painel do administrador: volta ao painel.
+        if request.POST.get('voltar') == 'painel' and tipo == 1:
+            return redirect('dashboard_admin')
         return redirect(f"{reverse('trabalho_detalhe', args=[id])}?separador={separador}")
 
     try:

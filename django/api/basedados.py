@@ -3313,6 +3313,90 @@ def obter_trabalho_detalhe(id_trabalho):
     return trabalho
 
 
+def painel_trabalhos(inicio_do_dia):
+    """Dados do painel do laboratório: os trabalhos ativos (encomenda aceite e
+    trabalho por concluir), cada um com as suas etapas e a situação delas, e
+    o nº de etapas concluídas desde `inicio_do_dia`."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT pt.id, pt.id_encomenda,
+                   (SELECT COUNT(*) FROM pedido_trabalho o
+                     WHERE o.id_encomenda = pt.id_encomenda AND o.id <= pt.id),
+                   pt.id_tipo_trabalho, tt.descricao, es.descricao, pt.dentes,
+                   COALESCE(c.nome, en.cliente_nome_avulso), p.identificador,
+                   en.medico_nome, en.data_limite
+            FROM pedido_trabalho pt
+            JOIN encomenda en ON en.id = pt.id_encomenda
+            LEFT JOIN estado ee ON ee.id = en.id_estado
+            LEFT JOIN estado es ON es.id = pt.id_estado
+            LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+            LEFT JOIN cliente c ON c.id = en.id_cliente
+            LEFT JOIN paciente p ON p.id = en.id_paciente
+            WHERE en.data_aceitacao IS NOT NULL
+              AND COALESCE(es.descricao, '') !~* '(conclu|entreg|cancel|recus)'
+              AND COALESCE(ee.descricao, '') !~* '(entreg|cancel|recus)'
+            ORDER BY en.data_limite NULLS LAST, pt.id_encomenda, pt.id
+        """)
+        trabalhos = [
+            {
+                'id': t[0],
+                'id_encomenda': t[1],
+                'numero': t[2],
+                'id_tipo_trabalho': t[3],
+                'tipo_trabalho': t[4],
+                'estado': t[5],
+                'dentes': t[6],
+                'cliente': t[7],
+                'paciente': t[8],
+                'medico': t[9],
+                'prazo': t[10],
+                'etapas': [],
+            }
+            for t in cursor.fetchall()
+        ]
+
+        por_id = {t['id']: t for t in trabalhos}
+        if por_id:
+            # Etapas de todos estes trabalhos, cada uma com a execução mais recente.
+            cursor.execute("""
+                SELECT pt.id, et.id, et.designacao, et.ordem, et.e_administrativa,
+                       ex.id, ex.data_inicio, ex.data_fim, u.nome, ex.id_colaborador
+                FROM pedido_trabalho pt
+                JOIN etapa et ON et.id_tipo_trabalho = pt.id_tipo_trabalho
+                LEFT JOIN LATERAL (
+                    SELECT x.id, x.data_inicio, x.data_fim, x.id_colaborador
+                    FROM execucao_etapa x
+                    WHERE x.id_pedido_trabalho = pt.id AND x.id_etapa = et.id
+                    ORDER BY x.data_inicio DESC NULLS LAST, x.id DESC
+                    LIMIT 1
+                ) ex ON TRUE
+                LEFT JOIN utilizador u ON u.id = ex.id_colaborador
+                WHERE pt.id = ANY(%s)
+                ORDER BY pt.id, et.ordem, et.id
+            """, [list(por_id)])
+            for e in cursor.fetchall():
+                por_id[e[0]]['etapas'].append({
+                    'id': e[1],
+                    'designacao': e[2],
+                    'ordem': e[3],
+                    'e_administrativa': e[4],
+                    'id_execucao': e[5],
+                    'data_inicio': e[6],
+                    'data_fim': e[7],
+                    'responsavel': e[8],
+                    'id_responsavel': e[9],
+                })
+        for trabalho in trabalhos:
+            marcar_situacao_etapas(trabalho['etapas'])
+
+        cursor.execute(
+            "SELECT COUNT(*) FROM execucao_etapa WHERE data_fim >= %s", [inicio_do_dia]
+        )
+        concluidas_hoje = cursor.fetchone()[0]
+
+    return trabalhos, concluidas_hoje
+
+
 def marcar_situacao_etapas(etapas):
     """Regra das etapas de um trabalho (pela ordem do serviço):
     - uma etapa administrativa só pode começar quando TODAS as etapas

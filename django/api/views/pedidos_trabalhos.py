@@ -1,9 +1,12 @@
 from django.db import DatabaseError, transaction
 from django.http import FileResponse, Http404
+from django.utils import timezone
 from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+from api.permissions import AdministradorOuColaborador
 
 from api.basedados import (
     TIPO_ADMINISTRADOR,
@@ -16,6 +19,7 @@ from api.basedados import (
     obter_id_cliente_por_utilizador,
     obter_trabalho_da_execucao,
     obter_trabalho_detalhe,
+    painel_trabalhos,
     colocar_em_espera,
     colocar_em_prova,
     concluir_trabalho,
@@ -25,6 +29,76 @@ from api.basedados import (
     obter_pedido_trabalho,
     obter_pedido_trabalho_cliente,
 )
+
+
+def _situacao_no_painel(trabalho):
+    """Em que situação está o trabalho no painel e qual a etapa a mostrar:
+    em_espera, em_curso (alguém tem uma etapa), disponivel (há etapa para
+    assumir), por_concluir (todas as etapas feitas) ou bloqueado."""
+    etapas = trabalho['etapas']
+    for numero, etapa in enumerate(etapas, start=1):
+        etapa['numero'] = numero
+    em_curso = [e for e in etapas if e['situacao'] == 'em_curso']
+    disponiveis = [e for e in etapas if e['situacao'] == 'disponivel']
+
+    if 'espera' in (trabalho.get('estado') or '').lower():
+        return 'em_espera', (em_curso or disponiveis or [None])[0], em_curso
+    if em_curso:
+        return 'em_curso', em_curso[0], em_curso
+    if disponiveis:
+        return 'disponivel', disponiveis[0], disponiveis
+    if etapas and all(e['situacao'] == 'concluida' for e in etapas):
+        return 'por_concluir', None, []
+    return 'bloqueado', None, []
+
+
+@api_view(['GET'])
+@permission_classes([AdministradorOuColaborador])
+def painel(request):
+    """Painel do laboratório: totais (disponíveis, em curso, em espera e
+    etapas concluídas hoje) e os trabalhos ativos com a etapa a mostrar."""
+    inicio_do_dia = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    trabalhos, concluidas_hoje = painel_trabalhos(inicio_do_dia)
+
+    def etapa_resumo(etapa):
+        if etapa is None:
+            return None
+        return {
+            'id': etapa['id'],
+            'designacao': etapa['designacao'],
+            'numero': etapa['numero'],
+            'responsavel': etapa.get('responsavel'),
+            'id_responsavel': etapa.get('id_responsavel'),
+            'data_inicio': etapa.get('data_inicio'),
+        }
+
+    resultado = []
+    totais = {'disponiveis': 0, 'em_curso': 0, 'em_espera': 0, 'concluidas_hoje': concluidas_hoje}
+    for trabalho in trabalhos:
+        situacao, etapa, etapas_da_situacao = _situacao_no_painel(trabalho)
+        if situacao == 'disponivel':
+            totais['disponiveis'] += 1
+        elif situacao in ('em_curso', 'em_espera'):
+            totais[situacao] += 1
+        resultado.append({
+            'id': trabalho['id'],
+            'id_encomenda': trabalho['id_encomenda'],
+            'numero': trabalho['numero'],
+            'id_tipo_trabalho': trabalho['id_tipo_trabalho'],
+            'tipo_trabalho': trabalho['tipo_trabalho'],
+            'estado': trabalho['estado'],
+            'dentes': trabalho['dentes'],
+            'cliente': trabalho['cliente'],
+            'paciente': trabalho['paciente'],
+            'medico': trabalho['medico'],
+            'prazo': trabalho['prazo'],
+            'situacao': situacao,
+            'etapa': etapa_resumo(etapa),
+            # As etapas que se podem escolher (disponíveis) ou que estão em curso.
+            'etapas': [etapa_resumo(e) for e in etapas_da_situacao],
+        })
+
+    return Response({'totais': totais, 'trabalhos': resultado})
 
 
 @api_view(['GET'])

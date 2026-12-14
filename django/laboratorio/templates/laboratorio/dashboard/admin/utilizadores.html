@@ -170,6 +170,7 @@
 
 <div class="modal fade"
      id="modalCriarCliente"
+     {% if abrir_modal == 'cliente' %}data-abrir="1"{% endif %}
      tabindex="-1"
      aria-labelledby="tituloModalCliente"
      aria-hidden="true">
@@ -332,6 +333,7 @@
 
 <div class="modal fade"
      id="modalCriarColaborador"
+     {% if abrir_modal == 'colaborador' %}data-abrir="1"{% endif %}
      tabindex="-1"
      aria-labelledby="tituloModalColaborador"
      aria-hidden="true">
@@ -656,39 +658,9 @@
 {% endif %}
 
 
-<!-- Abrir automaticamente o modal quando existe um erro -->
-{% if abrir_modal %}
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-
-    const tipoModal = '{{ abrir_modal }}';
-
-    let modalId = '';
-
-    if (tipoModal === 'cliente') {
-        modalId = 'modalCriarCliente';
-    } else if (tipoModal === 'colaborador') {
-        modalId = 'modalCriarColaborador';
-    }
-
-    const modalElemento = document.getElementById(modalId);
-
-    if (modalElemento && typeof bootstrap !== 'undefined') {
-
-        const modal = new bootstrap.Modal(modalElemento);
-
-        modal.show();
-
-    }
-
-});
-</script>
-
-{% endif %}
 
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'laboratorio/js/admin/utilizadores.js' %}"></script>
+<script src="{% static 'laboratorio/js/dashboard/admin/utilizadores.js' %}?v=3"></script>
 {% endblock %}

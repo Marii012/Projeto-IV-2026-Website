@@ -55,6 +55,7 @@ urlpatterns = [
 
     # Pedido de Trabalho
     path('trabalhos/', pedidos_trabalhos.listar, name='api_trabalhos'),
+    path('trabalhos/painel/', pedidos_trabalhos.painel, name='api_trabalhos_painel'),
     path('trabalhos/<int:id>/', pedidos_trabalhos.obter, name='api_obter_trabalho'),
     path('trabalhos/<int:id>/detalhe/', pedidos_trabalhos.detalhe, name='api_trabalho_detalhe'),
     path('trabalhos/<int:id>/notas/criar/', pedidos_trabalhos.criar_nota, name='api_trabalho_criar_nota'),
