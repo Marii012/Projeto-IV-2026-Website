@@ -1,0 +1,258 @@
+{% extends 'laboratorio/dashboard/base_dashboard.html' %}
+{% load static %}
+
+{% block title %}
+    Dashboard | Cliente
+{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/cliente/cliente.css' %}">
+{% endblock %}
+
+{% block content %}
+
+<div class="cliente-dashboard">
+
+    <!-- Cabeçalho -->
+    <header class="cliente-header">
+        <div>
+            <h1 class="cliente-heading">Olá, Clínica</h1>
+        </div>
+    </header>
+
+    <!-- Indicadores -->
+    <section class="cliente-stats">
+
+        <article class="cliente-stat-card">
+            <div class="cliente-stat-icon avaliacao">
+                <i class="bi bi-clipboard-check"></i>
+            </div>
+            <div class="cliente-stat-info">
+                <span class="cliente-stat-label">Avaliação</span>
+                <p class="cliente-stat-value">1</p>
+            </div>
+        </article>
+
+        <article class="cliente-stat-card">
+            <div class="cliente-stat-icon producao">
+                <i class="bi bi-gear"></i>
+            </div>
+            <div class="cliente-stat-info">
+                <span class="cliente-stat-label">Em produção</span>
+                <p class="cliente-stat-value">1</p>
+            </div>
+        </article>
+
+        <article class="cliente-stat-card">
+            <div class="cliente-stat-icon entrega">
+                <i class="bi bi-box-seam"></i>
+            </div>
+            <div class="cliente-stat-info">
+                <span class="cliente-stat-label">Entrega</span>
+                <p class="cliente-stat-value">1</p>
+            </div>
+        </article>
+
+    </section>
+
+    <!-- Encomendas recentes -->
+    <section class="cliente-orders-section">
+
+        <div class="cliente-section-header">
+            <div>
+                <h2 class="cliente-section-title">Encomendas recentes</h2>
+            </div>
+
+            <a href="{% url 'encomendas_cliente' %}" class="cliente-see-all">
+                VER TODAS
+            </a>
+        </div>
+
+        <!-- Filtro por estado -->
+        <div class="cliente-filters">
+
+            <div class="cliente-search-wrapper">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input
+                    type="search"
+                    id="pesquisaEncomendas"
+                    class="cliente-search-input"
+                    maxlength="100"
+                    placeholder="Pesquisar por referência, paciente ou estado..."
+                    aria-label="Pesquisar encomendas"
+                >
+            </div>
+
+            <div class="cliente-filter-wrapper">
+                <select id="filtroEstado" class="cliente-filter-select">
+                    <option value="todos">Todos os estados</option>
+                    <option value="avaliacao">Avaliação</option>
+                    <option value="producao">Em produção</option>
+                    <option value="entrega">Entrega</option>
+                </select>
+                <i class="bi bi-chevron-down"></i>
+            </div>
+        </div>
+
+        <!-- Lista de encomendas -->
+        <div class="cliente-orders-list">
+
+            <!-- Encomenda 001 -->
+            <article class="cliente-order-card" data-estado="producao">
+
+                <div class="cliente-order-top">
+                    <div>
+                        <span class="cliente-order-reference">ENC-001</span>
+                        <span class="cliente-order-status producao">Em produção</span>
+                    </div>
+                    <i class="bi bi-chevron-right cliente-order-arrow"></i>
+                </div>
+
+                <div class="cliente-order-progress">
+                    <div class="cliente-progress-step concluido">
+                        <span class="cliente-step-circle">
+                            <i class="bi bi-check"></i>
+                        </span>
+                        <span>Avaliação</span>
+                    </div>
+
+                    <div class="cliente-progress-line ativo"></div>
+
+                    <div class="cliente-progress-step atual">
+                        <span class="cliente-step-circle">2</span>
+                        <span>Produção</span>
+                    </div>
+
+                    <div class="cliente-progress-line"></div>
+
+                    <div class="cliente-progress-step">
+                        <span class="cliente-step-circle">3</span>
+                        <span>Entrega</span>
+                    </div>
+                </div>
+
+                <div class="cliente-order-bottom">
+                    <div class="cliente-order-patient">
+                        <i class="bi bi-person"></i>
+                        <strong>Maria Conceição</strong>
+                    </div>
+
+                    <div class="cliente-order-deadline">
+                        <i class="bi bi-calendar-event"></i>
+                        <span>Prazo: 28 Set 2024</span>
+                    </div>
+                </div>
+
+            </article>
+
+            <!-- Encomenda 006 -->
+            <article class="cliente-order-card" data-estado="avaliacao">
+
+                <div class="cliente-order-top">
+                    <div>
+                        <span class="cliente-order-reference">ENC-006</span>
+                        <span class="cliente-order-status avaliacao">Avaliação</span>
+                    </div>
+                    <i class="bi bi-chevron-right cliente-order-arrow"></i>
+                </div>
+
+                <div class="cliente-order-progress">
+                    <div class="cliente-progress-step atual">
+                        <span class="cliente-step-circle">1</span>
+                        <span>Avaliação</span>
+                    </div>
+
+                    <div class="cliente-progress-line"></div>
+
+                    <div class="cliente-progress-step">
+                        <span class="cliente-step-circle">2</span>
+                        <span>Produção</span>
+                    </div>
+
+                    <div class="cliente-progress-line"></div>
+
+                    <div class="cliente-progress-step">
+                        <span class="cliente-step-circle">3</span>
+                        <span>Entrega</span>
+                    </div>
+                </div>
+
+                <div class="cliente-order-bottom">
+                    <div class="cliente-order-patient">
+                        <i class="bi bi-person"></i>
+                        <strong>Miguel Santos</strong>
+                    </div>
+
+                    <div class="cliente-order-deadline">
+                        <i class="bi bi-calendar-event"></i>
+                        <span>Prazo: 15 Out 2024</span>
+                    </div>
+                </div>
+
+            </article>
+
+            <!-- Encomenda 007 -->
+            <article class="cliente-order-card" data-estado="entrega">
+
+                <div class="cliente-order-top">
+                    <div>
+                        <span class="cliente-order-reference">ENC-007</span>
+                        <span class="cliente-order-status entrega">Entrega</span>
+                    </div>
+                    <i class="bi bi-chevron-right cliente-order-arrow"></i>
+                </div>
+
+                <div class="cliente-order-progress">
+                    <div class="cliente-progress-step concluido">
+                        <span class="cliente-step-circle">
+                            <i class="bi bi-check"></i>
+                        </span>
+                        <span>Avaliação</span>
+                    </div>
+
+                    <div class="cliente-progress-line ativo"></div>
+
+                    <div class="cliente-progress-step concluido">
+                        <span class="cliente-step-circle">
+                            <i class="bi bi-check"></i>
+                        </span>
+                        <span>Produção</span>
+                    </div>
+
+                    <div class="cliente-progress-line ativo"></div>
+
+                    <div class="cliente-progress-step atual">
+                        <span class="cliente-step-circle">3</span>
+                        <span>Entrega</span>
+                    </div>
+                </div>
+
+                <div class="cliente-order-bottom">
+                    <div class="cliente-order-patient">
+                        <i class="bi bi-person"></i>
+                        <strong>Graça Oliveira</strong>
+                    </div>
+
+                    <div class="cliente-order-deadline">
+                        <i class="bi bi-calendar-event"></i>
+                        <span>Prazo: 20 Out 2024</span>
+                    </div>
+                </div>
+
+            </article>
+
+            <p class="cliente-empty-filter" id="semEncomendasPesquisa" hidden>
+                Não foram encontradas encomendas para esta pesquisa.
+            </p>
+
+        </div>
+
+    </section>
+
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{% static 'laboratorio/js/dashboard/cliente/dashboard_cliente.js' %}"></script>
+{% endblock %}

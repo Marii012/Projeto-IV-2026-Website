@@ -1024,6 +1024,12 @@ def encomendas_colaborador(request):
         'laboratorio/dashboard/colaborador/encomendas.html'
     )
 
+@requer_tipo(3)
+def encomendas_cliente(request):
+    return render(
+        request,
+        'laboratorio/dashboard/colaborador/encomendas.html'
+    )
 
 # ==============================================================
 # UTILIZADORES (administrador)

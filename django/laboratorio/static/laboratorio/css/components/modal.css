@@ -3,6 +3,13 @@
    MODAL CRIAR ENCOMENDA (3 PASSOS)
 ========================================= */
 
+.modal-backdrop.show {
+    background-color: rgba(0, 0, 0, 0.55);
+    opacity: 1;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
 .modal-dialog.enc-modal-dialog {
     --bs-modal-width: 1080px;
     max-width: 1080px;
@@ -51,6 +58,21 @@
 
 .enc-modal .btn-close:hover {
     opacity: 1;
+}
+
+.enc-modal .btn-close:focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: none;
+}
+
+.enc-modal .btn-close:focus-visible {
+    outline: 2px solid #C9A84C;
+    outline-offset: 3px;
+    box-shadow: none;
+}
+
+#modalNovaEncomenda.modal-static .modal-dialog {
+    transform: none;
 }
 
 /* Barra de progresso */
@@ -165,6 +187,7 @@
 /* Tira as setas do campo numérico */
 .enc-form-group input[type="number"] {
     -moz-appearance: textfield;
+    appearance: none;
 }
 
 .enc-form-group input[type="number"]::-webkit-outer-spin-button,
