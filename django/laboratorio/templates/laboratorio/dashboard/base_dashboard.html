@@ -22,12 +22,42 @@
     {% block extra_css %}{% endblock %}
 </head>
 
-<body>
+<body class="{% if request.session.tipo_utilizador_id == 1 or request.session.tipo_utilizador_id == 2 or request.session.tipo_utilizador_id == 3 %}dashboard-mobile-menu{% endif %}">
+
+    {% if request.session.tipo_utilizador_id == 1 or request.session.tipo_utilizador_id == 2 or request.session.tipo_utilizador_id == 3 %}
+    {% if request.session.tipo_utilizador_id == 1 %}
+        {% url 'dashboard_admin' as dashboard_home_url %}
+    {% elif request.session.tipo_utilizador_id == 2 %}
+        {% url 'dashboard_colaborador' as dashboard_home_url %}
+    {% else %}
+        {% url 'dashboard_cliente' as dashboard_home_url %}
+    {% endif %}
+    <header class="dashboard-mobile-header">
+        <a class="dashboard-mobile-brand" href="{{ dashboard_home_url }}">
+            <img src="{% static 'laboratorio/img/logo-horizontal.png' %}" alt="Laboratório Catarina Domingos">
+        </a>
+        <button
+            class="dashboard-menu-toggle"
+            id="dashboardMenuToggle"
+            type="button"
+            aria-controls="dashboardSidebar"
+            aria-expanded="false"
+            aria-label="Abrir menu"
+        >
+            <span class="dashboard-hamburger" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+            </span>
+        </button>
+    </header>
+    <button class="dashboard-mobile-backdrop" id="dashboardMenuBackdrop" type="button" aria-label="Fechar menu" hidden></button>
+    {% endif %}
 
     <div class="dashboard-layout">
 
         <!-- SIDEBAR -->
-        <aside class="dashboard-sidebar">
+        <aside class="dashboard-sidebar" id="dashboardSidebar">
             {% include 'laboratorio/components/sidebar.html' %}
         </aside>
 
@@ -39,6 +69,10 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    {% if request.session.tipo_utilizador_id == 1 %}
+    <script src="{% static 'laboratorio/js/components/mobile_menu.js' %}"></script>
+    {% endif %}
 
     {% block extra_js %}{% endblock %}
 

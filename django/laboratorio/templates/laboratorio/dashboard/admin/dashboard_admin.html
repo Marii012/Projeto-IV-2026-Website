@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/admin.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/admin.css' %}?v=9">
 {% endblock %}
 
 {% block content %}
@@ -13,28 +13,66 @@
 <div class="adm-painel">
 
     <header>
-        <h1 class="adm-ola">Olá, {{ request.session.utilizador_nome|default:request.nome_utilizador }}</h1>
+        <h1 class="adm-ola">Olá, {{ request.session.utilizador_nome|default:"Administrador" }}</h1>
     </header>
 
-    <!-- Totais (clicar filtra a lista) -->
+    <!-- Indicadores -->
     <section class="adm-totais" aria-label="Resumo dos trabalhos">
-        {% for total in totais %}
-            <div class="adm-total {{ total.chave }}">
-                <span class="adm-total-icone" aria-hidden="true">
-                    {% if total.chave == 'disponivel' %}<i class="bi bi-clock"></i>
-                    {% elif total.chave == 'em_curso' %}<i class="bi bi-gear"></i>
-                    {% elif total.chave == 'em_espera' %}<i class="bi bi-pause-circle"></i>
-                    {% else %}<i class="bi bi-check-circle"></i>{% endif %}
-                </span>
-                <span class="adm-total-info">
-                    <span class="adm-total-rotulo">{{ total.rotulo }}</span>
-                    <strong class="adm-total-valor">{{ total.valor }}</strong>
-                </span>
-            </div>
-        {% endfor %}
+        <article class="adm-total disponivel">
+            <span class="adm-total-icone" aria-hidden="true"><i class="bi bi-inbox"></i></span>
+            <span class="adm-total-info">
+                <span class="adm-total-rotulo">Disponíveis</span>
+                <strong class="adm-total-valor">{{ total_disponiveis|default:0 }}</strong>
+            </span>
+        </article>
+        <article class="adm-total em_curso">
+            <span class="adm-total-icone" aria-hidden="true"><i class="bi bi-gear"></i></span>
+            <span class="adm-total-info">
+                <span class="adm-total-rotulo">Em curso</span>
+                <strong class="adm-total-valor">{{ total_em_curso|default:0 }}</strong>
+            </span>
+        </article>
+        <article class="adm-total em_espera">
+            <span class="adm-total-icone" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
+            <span class="adm-total-info">
+                <span class="adm-total-rotulo">Em espera</span>
+                <strong class="adm-total-valor">{{ total_em_espera|default:0 }}</strong>
+            </span>
+        </article>
+        <article class="adm-total concluidas">
+            <span class="adm-total-icone" aria-hidden="true"><i class="bi bi-check-circle"></i></span>
+            <span class="adm-total-info">
+                <span class="adm-total-rotulo">Concluídas hoje</span>
+                <strong class="adm-total-valor">{{ total_concluidas_hoje|default:0 }}</strong>
+            </span>
+        </article>
     </section>
 
     <div class="adm-grelha">
+
+        <!-- Pedidos que aguardam decisão -->
+        <aside class="adm-pedidos" aria-labelledby="tituloPedidos">
+            <header class="adm-pedidos-topo">
+                <div>
+                    <h2 class="adm-titulo" id="tituloPedidos">Pedidos</h2>
+                    <p>Aguardam decisão</p>
+                </div>
+                <span class="adm-pedidos-total">{{ total_pedidos }}</span>
+            </header>
+            {% for pedido in pedidos %}
+                <a href="{{ pedido.url }}" class="adm-pedido">
+                    <span class="adm-pedido-linha">
+                        <span class="adm-pedido-ref">{{ pedido.referencia }}</span>
+                        <span class="adm-pedido-etiqueta">PENDENTE</span>
+                    </span>
+                    <strong>{{ pedido.titulo }}</strong>
+                    <small>{{ pedido.subtitulo }}</small>
+                </a>
+            {% empty %}
+                <p class="adm-pedidos-vazio">Não há pedidos à espera de decisão.</p>
+            {% endfor %}
+            <a href="{% url 'pedidos_admin' %}" class="adm-pedidos-todos">VER TODOS OS PEDIDOS</a>
+        </aside>
 
         <!-- Trabalhos -->
         <section class="adm-trabalhos" aria-labelledby="tituloTrabalhos">
@@ -70,8 +108,11 @@
                     </select>
                     <i class="bi bi-chevron-down" aria-hidden="true"></i>
                 </div>
-                <input type="search" name="q" maxlength="100" value="{{ filtros.q }}" class="adm-pesquisa"
-                       placeholder="Pesquisar por trabalho, clínica ou médico..." aria-label="Pesquisar">
+                <div class="adm-search-box">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" maxlength="100" value="{{ filtros.q }}" class="adm-pesquisa"
+                           placeholder="Pesquisar por trabalho, clínica ou médico..." aria-label="Pesquisar">
+                </div>
             </form>
 
             {% for trabalho in trabalhos %}
@@ -155,29 +196,6 @@
             {% endif %}
         </section>
 
-        <!-- Pedidos que aguardam decisão -->
-        <aside class="adm-pedidos" aria-labelledby="tituloPedidos">
-            <header class="adm-pedidos-topo">
-                <div>
-                    <h2 class="adm-titulo" id="tituloPedidos">Pedidos</h2>
-                    <p>Aguardam decisão</p>
-                </div>
-                <span class="adm-pedidos-total">{{ total_pedidos }}</span>
-            </header>
-            {% for pedido in pedidos %}
-                <a href="{{ pedido.url }}" class="adm-pedido">
-                    <span class="adm-pedido-linha">
-                        <span class="adm-pedido-ref">{{ pedido.referencia }}</span>
-                        <span class="adm-pedido-etiqueta">PENDENTE</span>
-                    </span>
-                    <strong>{{ pedido.titulo }}</strong>
-                    <small>{{ pedido.subtitulo }}</small>
-                </a>
-            {% empty %}
-                <p class="adm-pedidos-vazio">Não há pedidos à espera de decisão.</p>
-            {% endfor %}
-            <a href="{% url 'pedidos_admin' %}" class="adm-pedidos-todos">VER TODOS OS PEDIDOS <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-        </aside>
     </div>
 </div>
 

@@ -16,7 +16,7 @@
 /* Totais */
 .adm-totais {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
     margin-bottom: 40px;
 }
@@ -55,7 +55,7 @@
 /* Grelha: trabalhos + pedidos */
 .adm-grelha {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-columns: minmax(0, 1fr);
     gap: 26px;
     align-items: start;
 }
@@ -68,9 +68,14 @@
 }
 
 /* Filtros */
-.adm-filtros { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 20px; }
+.adm-filtros {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+}
 
-.adm-select { position: relative; }
+.adm-select { position: relative; min-width: 0; }
 .adm-select select,
 .adm-pesquisa {
     height: 52px;
@@ -83,9 +88,11 @@
     font-family: inherit;
     font-size: 1rem;
 }
-.adm-select select { min-width: 185px; padding-right: 44px; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.adm-select select { width: 100%; min-width: 0; padding-right: 44px; cursor: pointer; appearance: none; -webkit-appearance: none; }
 .adm-select i { position: absolute; top: 50%; right: 18px; color: #B28D38; font-size: 0.8rem; transform: translateY(-50%); pointer-events: none; }
-.adm-pesquisa { flex: 1; min-width: 260px; margin-left: auto; }
+.adm-search-box { position: relative; min-width: 0; }
+.adm-search-box i { position: absolute; top: 50%; left: 15px; z-index: 1; color: #938D80; transform: translateY(-50%); }
+.adm-pesquisa { width: 100%; padding: 0 15px 0 42px; }
 .adm-pesquisa::placeholder { color: #A89C8E; }
 .adm-select select:hover, .adm-pesquisa:hover { border-color: #C9A84C; }
 .adm-select select:focus, .adm-pesquisa:focus { border-color: #C9A84C; box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.15); }
@@ -233,13 +240,16 @@
 .adm-paginas .desativado { color: #CFC6B8; }
 
 /* Pedidos */
-.adm-pedidos { background: #FFFFFF; border: 1px solid #EDE3CC; }
+.adm-pedidos {
+    background: #FFFFFF;
+    border: 1px solid #EDE3CC;
+}
 .adm-pedidos-topo {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 14px;
-    padding: 26px 26px 20px;
+    padding: 20px 22px 16px;
     background: #F7F4EE;
     border-bottom: 1px solid #EDE3CC;
 }
@@ -261,7 +271,7 @@
 
 .adm-pedido {
     display: block;
-    padding: 20px 26px;
+    padding: 24px 26px;
     color: inherit;
     border-bottom: 1px solid #F1E9D6;
     text-decoration: none;
@@ -282,7 +292,7 @@
     padding: 18px;
     color: #B28D38;
     font-size: 0.8rem;
-    font-weight: 600;
+    font-weight: 400;
     letter-spacing: 0.12em;
     text-decoration: none;
 }
@@ -342,17 +352,13 @@
 .adm-btn-confirmar:disabled { opacity: 0.6; }
 
 /* Ecrãs mais pequenos */
-@media (max-width: 1400px) {
-    .adm-grelha { grid-template-columns: 1fr; }
-}
 @media (max-width: 1100px) {
-    .adm-totais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .adm-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .adm-cartao { grid-template-columns: 1fr; gap: 18px; }
     .adm-cartao > div + div { padding: 18px 0 0; border-left: 0; border-top: 1px solid #F1E9D6; }
     .adm-cartao > div:not(:last-child) { padding-right: 0; }
 }
 @media (max-width: 560px) {
-    .adm-totais { grid-template-columns: 1fr; }
+    .adm-filtros { grid-template-columns: 1fr; }
     .adm-opcoes { grid-template-columns: 1fr; }
-    .adm-pesquisa { margin-left: 0; }
 }

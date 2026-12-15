@@ -1019,9 +1019,23 @@ def encomenda_detalhe(request, id):
 
 @requer_tipo(2)
 def encomendas_colaborador(request):
+    try:
+        encomendas = api('GET', '/encomendas/painel/', request)['encomendas']
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        encomendas = []
+
+    for encomenda in encomendas:
+        encomenda['tipo_trabalho'] = encomenda.get('tipos') or '—'
+        encomenda['quantidade'] = encomenda.get('pecas', 0)
+        encomenda['prazo'] = _data_curta(encomenda.get('data_limite')) or '—'
+
     return render(
         request,
-        'laboratorio/dashboard/colaborador/encomendas.html'
+        'laboratorio/dashboard/colaborador/encomendas.html',
+        {'encomendas': encomendas}
     )
 
 @requer_tipo(3)

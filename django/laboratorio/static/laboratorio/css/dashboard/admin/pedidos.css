@@ -58,7 +58,9 @@
     font-size: 0.95rem;
 }
 
-.ped-search { flex: 1; min-width: 0; padding: 0 20px; }
+.ped-search-box { position: relative; flex: 1; min-width: 0; }
+.ped-search-box i { position: absolute; top: 50%; left: 15px; z-index: 1; color: #938D80; transform: translateY(-50%); }
+.ped-search { width: 100%; padding: 0 15px 0 42px; }
 .ped-search::placeholder { color: #9A9086; }
 .ped-situacao { width: 325px; padding: 0 20px; }
 

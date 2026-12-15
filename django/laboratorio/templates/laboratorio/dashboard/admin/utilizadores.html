@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/utilizadores.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/utilizadores.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -79,13 +79,16 @@
                name="tipo"
                value="{{ tipo_atual|default:'clientes' }}">
 
-        <input
-            type="search"
-            name="pesquisa"
-            class="users-search"
-            placeholder="{% if tipo_atual == 'colaboradores' %}Pesquisar por nome ou e-mail...{% else %}Pesquisar por nome, NIF ou e-mail...{% endif %}"
-            autocomplete="off"
-            value="{{ pesquisa|default:'' }}">
+        <div class="users-search-box">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input
+                type="search"
+                name="pesquisa"
+                class="users-search"
+                placeholder="{% if tipo_atual == 'colaboradores' %}Pesquisar por nome ou e-mail...{% else %}Pesquisar por nome, NIF ou e-mail...{% endif %}"
+                autocomplete="off"
+                value="{{ pesquisa|default:'' }}">
+        </div>
 
     </form>
 

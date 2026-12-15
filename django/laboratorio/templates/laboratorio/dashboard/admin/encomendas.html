@@ -5,7 +5,8 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}?v=11">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}?v=12">
+<link rel="stylesheet" href="{% static 'laboratorio/css/components/modal.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -37,13 +38,16 @@
           action="{% url 'encomendas_admin' %}"
           class="enc-filtros">
 
-        <input
-            type="search"
-            name="pesquisa"
-            class="enc-search"
-            placeholder="Pesquisar por clínica, tipo ou referência..."
-            autocomplete="off"
-            value="{{ pesquisa|default:'' }}">
+        <div class="enc-search-box">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input
+                type="search"
+                name="pesquisa"
+                class="enc-search"
+                placeholder="Pesquisar por clínica, tipo ou referência..."
+                autocomplete="off"
+                value="{{ pesquisa|default:'' }}">
+        </div>
 
         <select name="estado" class="enc-estado" aria-label="Filtrar por estado">
             <option value="">Todos os estados</option>
@@ -102,7 +106,7 @@
                     <a class="enc-open-btn"
                        href="{% url 'encomenda_detalhe' encomenda.id %}"
                        aria-label="Ver {{ encomenda.referencia }}">
-                        &rsaquo;
+                        <span class="enc-open-arrow" aria-hidden="true">&rsaquo;</span>
                     </a>
 
                 </div>
@@ -125,414 +129,7 @@
 
 </div>
 
-<!-- ==========================================================
-     MODAL CRIAR ENCOMENDA (3 passos)
-     ========================================================== -->
-<div class="modal fade"
-     id="modalNovaEncomenda"
-     tabindex="-1"
-     aria-labelledby="tituloCriarEncomenda"
-     aria-hidden="true"
-     data-bs-backdrop="static">
-
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable enc-modal-dialog">
-
-        <form class="modal-content enc-modal"
-              id="formCriarEncomenda"
-              method="POST"
-              action="{% url 'encomendas_admin' %}"
-              enctype="multipart/form-data"
-              novalidate>
-
-            {% csrf_token %}
-            <input type="hidden" name="acao" value="criar">
-
-            <div class="modal-header">
-                <div>
-                    <p class="enc-modal-kicker">CRIAR ENCOMENDA</p>
-                    <h5 class="modal-title" id="tituloCriarEncomenda">Paciente</h5>
-                </div>
-
-                <button type="button"
-                        class="btn-close"
-                        data-bs-dismiss="modal"
-                        aria-label="Fechar"></button>
-            </div>
-
-            <!-- Barra de progresso dos 3 passos -->
-            <div class="enc-passos" aria-hidden="true">
-                <span class="enc-passo-barra ativo" data-passo="1"></span>
-                <span class="enc-passo-barra" data-passo="2"></span>
-                <span class="enc-passo-barra" data-passo="3"></span>
-            </div>
-
-            <div class="modal-body">
-
-                <p class="enc-modal-erro" id="erroCriarEncomenda" role="alert" hidden></p>
-
-                <!-- PASSO 1: PACIENTE -->
-                <section class="enc-passo" data-passo="1" data-titulo="Paciente">
-
-                    <div class="enc-form-group">
-                        <label for="encCliente">CLIENTE</label>
-                        <select id="encCliente" name="id_cliente" required>
-                            <option value="">Seleccionar cliente...</option>
-                            <option value="avulso">Cliente não registado</option>
-                            {% for cliente in clientes_ativos %}
-                                <option value="{{ cliente.id }}" data-moradas="{{ cliente.moradas_json }}">{{ cliente.nome }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <!-- Cliente não registado: nome, NIF e telefone escrevem-se à mão.
-                         Fica guardado como cliente, mas sem conta (não é um utilizador). -->
-                    <div id="encGrupoClienteNome" hidden>
-                        <div class="enc-form-group">
-                            <label for="encClienteNome">NOME DO CLIENTE</label>
-                            <input type="text"
-                                   id="encClienteNome"
-                                   name="cliente_nome_avulso"
-                                   maxlength="120"
-                                   placeholder="Nome do cliente ou da clínica"
-                                   autocomplete="off"
-                                   required
-                                   disabled>
-                        </div>
-
-                        <div class="enc-form-linha">
-                            <div class="enc-form-group">
-                                <label for="encClienteNif">NIF <span class="enc-opcional">(opcional)</span></label>
-                                <input type="text"
-                                       id="encClienteNif"
-                                       name="cliente_nif"
-                                       inputmode="numeric"
-                                       pattern="[0-9]{9}"
-                                       minlength="9"
-                                       maxlength="9"
-                                       placeholder="9 algarismos"
-                                       autocomplete="off"
-                                       title="O NIF tem 9 algarismos."
-                                       disabled>
-                            </div>
-
-                            <div class="enc-form-group">
-                                <label for="encClienteTelefone">TELEFONE <span class="enc-opcional">(opcional)</span></label>
-                                <input type="text"
-                                       inputmode="tel"
-                                       id="encClienteTelefone"
-                                       name="cliente_telefone"
-                                       maxlength="20"
-                                       placeholder="Ex.: 912 345 678"
-                                       autocomplete="off"
-                                       disabled>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="enc-form-group">
-                        <label for="encMorada" id="encMoradaLabel">MORADA</label>
-                        <select id="encMorada" name="morada" required disabled>
-                            <option value="">Seleccione primeiro um cliente</option>
-                        </select>
-                        <!-- Cliente não registado: a morada escreve-se à mão -->
-                        <input type="text"
-                               id="encMoradaTexto"
-                               name="morada_avulsa"
-                               maxlength="255"
-                               placeholder="Morada completa"
-                               autocomplete="off"
-                               required
-                               disabled
-                               hidden>
-                    </div>
-
-                    <div class="enc-form-group">
-                        <label for="encMedico">MÉDICO</label>
-                        <input type="text"
-                               id="encMedico"
-                               name="medico_nome"
-                               maxlength="120"
-                               placeholder="Nome do médico"
-                               autocomplete="off"
-                               required>
-                    </div>
-
-                    <div class="enc-form-group">
-                        <label for="encPaciente">NOME DO PACIENTE</label>
-                        <input type="text"
-                               id="encPaciente"
-                               name="paciente_identificador"
-                               maxlength="60"
-                               placeholder="Nome completo"
-                               autocomplete="off"
-                               required>
-                    </div>
-
-                    <div class="enc-form-linha">
-
-                        <fieldset class="enc-form-group enc-sexo">
-                            <legend>SEXO</legend>
-                            <div class="enc-sexo-opcoes">
-                                <label class="enc-sexo-btn">
-                                    <input type="radio" name="paciente_sexo" value="M" required>
-                                    <span>MASCULINO</span>
-                                </label>
-                                <label class="enc-sexo-btn">
-                                    <input type="radio" name="paciente_sexo" value="F">
-                                    <span>FEMININO</span>
-                                </label>
-                                <label class="enc-sexo-btn">
-                                    <input type="radio" name="paciente_sexo" value="O">
-                                    <span>OUTRO</span>
-                                </label>
-                            </div>
-                        </fieldset>
-
-                        <div class="enc-form-group">
-                            <label for="encIdade">IDADE</label>
-                            <input type="number"
-                                   id="encIdade"
-                                   name="paciente_idade"
-                                   min="0"
-                                   max="130"
-                                   step="1"
-                                   inputmode="numeric"
-                                   placeholder="Ex: 42"
-                                   required>
-                        </div>
-
-                    </div>
-
-                </section>
-
-                <!-- PASSO 2: TRABALHOS -->
-                <section class="enc-passo enc-passo-largo" data-passo="2" data-titulo="Trabalhos" hidden>
-
-                    <p class="enc-seccao-titulo">TRABALHOS DA ENCOMENDA</p>
-
-                    <!-- Os cartões "Trabalho N" são criados pelo JS a partir do <template> abaixo -->
-                    <div class="enc-trabalhos" id="encTrabalhos"></div>
-
-                    <div class="enc-adicionar-wrap">
-                        <button type="button" class="enc-btn-adicionar" id="encAdicionarTrabalho">
-                            + ADICIONAR TRABALHO
-                        </button>
-                    </div>
-
-                </section>
-
-                <!-- PASSO 3: CONFIRMAR (resumo de tudo o que foi preenchido; montado pelo JS) -->
-                <section class="enc-passo enc-passo-largo" data-passo="3" data-titulo="Confirmar" hidden>
-                    <div class="enc-resumo-lista" id="encResumo"></div>
-                </section>
-
-            </div>
-
-            <div class="modal-footer enc-modal-footer">
-                <button type="button" class="enc-btn-cancelar" data-bs-dismiss="modal" id="encCancelar">
-                    CANCELAR
-                </button>
-                <button type="button" class="enc-btn-anterior" id="encAnterior" hidden>
-                    &larr; VOLTAR
-                </button>
-                <button type="button" class="enc-btn-seguinte" id="encSeguinte" disabled>
-                    SEGUINTE &rarr;
-                </button>
-            </div>
-
-        </form>
-
-    </div>
-
-</div>
-
-<!-- Modelo de um cartão "Trabalho N" (o JS troca __N__ pelo número do trabalho) -->
-<template id="tplTrabalho">
-    <article class="enc-trabalho" data-trabalho="__N__">
-
-        <header class="enc-trabalho-topo">
-            <h3 class="enc-trabalho-titulo">Trabalho __N__</h3>
-            <button type="button" class="enc-trabalho-remover" aria-label="Remover trabalho">REMOVER</button>
-        </header>
-
-        <div class="enc-trabalho-corpo">
-
-            <!-- Serviço (tipo de trabalho): os serviços ativos criados em Configurações -->
-            <div class="enc-form-group">
-                <select name="trabalho___N___servico" aria-label="Serviço">
-                    <option value="">Serviços — Selecionar</option>
-                    {% for servico in servicos_ativos %}
-                        <option value="{{ servico.id }}">{{ servico.descricao }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <div class="enc-form-linha">
-
-                <fieldset class="enc-form-group enc-escolha">
-                    <legend>NATUREZA</legend>
-                    <div class="enc-opcoes enc-opcoes-2">
-                        <label class="enc-opcao-btn">
-                            <input type="radio" name="trabalho___N___natureza" value="fisico" required>
-                            <span>FÍSICO</span>
-                        </label>
-                        <label class="enc-opcao-btn">
-                            <input type="radio" name="trabalho___N___natureza" value="digital">
-                            <span>DIGITAL</span>
-                        </label>
-                    </div>
-                </fieldset>
-
-                <fieldset class="enc-form-group enc-escolha">
-                    <legend>ORIGEM DO MATERIAL</legend>
-                    <div class="enc-opcoes enc-opcoes-2">
-                        <label class="enc-opcao-btn">
-                            <input type="radio" name="trabalho___N___origem" value="laboratorio" required>
-                            <span>LABORATÓRIO</span>
-                        </label>
-                        <label class="enc-opcao-btn">
-                            <input type="radio" name="trabalho___N___origem" value="clinica">
-                            <span>CLÍNICA</span>
-                        </label>
-                    </div>
-                </fieldset>
-
-            </div>
-
-            <!-- FÍSICO: texto, ficheiros e descrição -->
-            <div class="enc-bloco-natureza" data-natureza="fisico" hidden>
-
-                <div class="enc-form-group">
-                    <label for="trabalho___N___material">MATERIAL FÍSICO</label>
-                    <input type="text"
-                           id="trabalho___N___material"
-                           name="trabalho___N___material"
-                           maxlength="255"
-                           placeholder="Ex.: impressão, modelo em gesso, registo de mordida..."
-                           autocomplete="off"
-                           required
-                           disabled>
-                </div>
-
-                <div class="enc-form-group">
-                    <span class="enc-label">FICHEIROS</span>
-                    <label class="enc-anexo-btn">
-                        <input type="file" name="trabalho___N___ficheiros" multiple disabled>
-                        <span>ANEXAR FICHEIROS</span>
-                    </label>
-                    <ul class="enc-anexo-lista"></ul>
-                </div>
-
-                <div class="enc-form-group">
-                    <label for="trabalho___N___descricao">DESCRIÇÃO</label>
-                    <textarea id="trabalho___N___descricao"
-                              name="trabalho___N___descricao"
-                              rows="3"
-                              maxlength="1000"
-                              placeholder="Descreva o material enviado"
-                              disabled></textarea>
-                </div>
-
-            </div>
-
-            <!-- DIGITAL: só ficheiros STL, ZIP e fotografias (um ou outro) -->
-            <div class="enc-bloco-natureza" data-natureza="digital" hidden>
-
-                <div class="enc-form-linha">
-
-                    <div class="enc-form-group">
-                        <span class="enc-label">FICHEIROS STL E ZIP</span>
-                        <label class="enc-anexo-btn">
-                            <input type="file" name="trabalho___N___stl_zip" accept=".stl,.zip" multiple disabled>
-                            <span>ANEXAR FICHEIROS</span>
-                        </label>
-                        <ul class="enc-anexo-lista"></ul>
-                    </div>
-
-                    <div class="enc-form-group">
-                        <span class="enc-label">FOTOGRAFIAS</span>
-                        <label class="enc-anexo-btn">
-                            <input type="file" name="trabalho___N___fotografias" accept="image/*" multiple disabled>
-                            <span>ANEXAR FOTOGRAFIAS</span>
-                        </label>
-                        <ul class="enc-anexo-lista"></ul>
-                    </div>
-
-                </div>
-
-                <p class="enc-ajuda">Anexe pelo menos um ficheiro STL/ZIP ou uma fotografia.</p>
-
-                <!-- Só com origem Clínica: a BD obriga a descrever o material que a clínica envia -->
-                <div class="enc-form-group enc-material-clinica" hidden>
-                    <label for="trabalho___N___material_clinica">MATERIAL DA CLÍNICA</label>
-                    <input type="text"
-                           id="trabalho___N___material_clinica"
-                           name="trabalho___N___material_clinica"
-                           maxlength="255"
-                           placeholder="Ex.: impressão, modelo em gesso, registo de mordida..."
-                           autocomplete="off"
-                           required
-                           disabled>
-                </div>
-
-            </div>
-
-            <div class="enc-form-linha">
-
-                <div class="enc-form-group">
-                    <label for="trabalho___N___cor">COR DA PEÇA</label>
-                    <select id="trabalho___N___cor" name="trabalho___N___cor">
-                        <option value="">Seleccionar cor...</option>
-                        <option value="A1">A1</option>
-                        <option value="A2">A2</option>
-                        <option value="A3">A3</option>
-                        <option value="A3.5">A3.5</option>
-                        <option value="A4">A4</option>
-                        <option value="B1">B1</option>
-                        <option value="B2">B2</option>
-                        <option value="B3">B3</option>
-                        <option value="B4">B4</option>
-                        <option value="C1">C1</option>
-                        <option value="C2">C2</option>
-                        <option value="C3">C3</option>
-                        <option value="C4">C4</option>
-                        <option value="D2">D2</option>
-                        <option value="D3">D3</option>
-                        <option value="D4">D4</option>
-                        <option value="BL1">BL1</option>
-                        <option value="BL2">BL2</option>
-                        <option value="BL3">BL3</option>
-                        <option value="BL4">BL4</option>
-                    </select>
-                </div>
-
-                <div class="enc-form-group">
-                    <label for="trabalho___N___consulta">PRÓXIMA CONSULTA</label>
-                    <input type="date"
-                           id="trabalho___N___consulta"
-                           name="trabalho___N___proxima_consulta"
-                           class="enc-data">
-                </div>
-
-            </div>
-
-            <!-- Dentes -->
-            <div class="enc-form-group enc-dentes">
-                <span class="enc-label">DENTES</span>
-                <p class="enc-dentes-ajuda">Seleccione os dentes sobre os quais incide este trabalho.</p>
-
-                <input type="hidden" name="trabalho___N___dentes" class="enc-dentes-valor">
-
-                <!-- Odontograma (numeração FDI): cada dente é clicável e muda de cor ao ser escolhido -->
-                <div class="enc-odontograma">
-                    {% include 'laboratorio/components/odontograma_dentes.svg' %}
-                </div>
-            </div>
-
-        </div>
-
-    </article>
-</template>
+{% include 'laboratorio/components/modal.html' %}
 
 
 {% endblock %}
@@ -540,5 +137,6 @@
 
 
 {% block extra_js %}
+<script src="{% static 'laboratorio/js/components/modal.js' %}"></script>
 <script src="{% static 'laboratorio/js/dashboard/admin/encomendas.js' %}?v=6"></script>
 {% endblock %}
