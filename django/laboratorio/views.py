@@ -7,10 +7,12 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.messages import get_messages
 from django.core.paginator import Paginator
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from laboratorio.api_client import ApiError, api
@@ -68,6 +70,8 @@ def requer_tipo(*tipos):
 
             # Nº de notificações por ler, para o contador do menu lateral.
             request.nao_lidas = eu.get('nao_lidas', 0)
+            request.nome_utilizador = eu.get('nome', '')
+            request.id_utilizador = eu.get('id')
 
             if tipo not in tipos:
                 return redirect(DASHBOARD_POR_TIPO.get(tipo, 'entrar'))
@@ -196,12 +200,6 @@ def logout(request):
     request.session.flush()
     return redirect('entrar')
 
-def recuperar_password(request):
-    return render(
-        request,
-        'laboratorio/auth/recuperar_password.html'
-    )
-
 
 # ==============================================================
 # DASHBOARDS
@@ -209,10 +207,219 @@ def recuperar_password(request):
 
 @requer_tipo(1)
 def dashboard_admin(request):
+    """Painel do administrador: totais, os trabalhos por atribuir (ninguém
+    tem etapas deles assumidas; cada um leva ao trabalho detalhe e deixa
+    assumir ou encaminhar a etapa) e os pedidos que aguardam decisão."""
+    try:
+        painel = api('GET', '/trabalhos/painel/', request)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        painel = {'totais': {}, 'trabalhos': []}
+
+    # Só os trabalhos com etapa disponível e sem ninguém atribuído (os que
+    # têm uma etapa em curso ou em espera estão com alguém).
+    trabalhos = [
+        _cartao_trabalho_painel(t) for t in painel.get('trabalhos', [])
+        if t.get('situacao') == 'disponivel'
+    ]
+
+    tipos = sorted({t['tipo_trabalho'] for t in trabalhos if t['tipo_trabalho']}, key=str.casefold)
+    estados = sorted({t['estado'] for t in trabalhos if t['estado']}, key=str.casefold)
+    filtros = {
+        'tipo': request.GET.get('tipo', '').strip(),
+        'prioridade': request.GET.get('prioridade', '').strip(),
+        'estado': request.GET.get('estado', '').strip(),
+        'q': request.GET.get('q', '').strip()[:100],
+    }
+
+    termo = filtros['q'].casefold()
+    filtrados = [
+        t for t in trabalhos
+        if (not filtros['tipo'] or t['tipo_trabalho'] == filtros['tipo'])
+        and (not filtros['prioridade'] or t['prioridade'] == filtros['prioridade'])
+        and (not filtros['estado'] or t['estado'] == filtros['estado'])
+        and (not termo or termo in t['pesquisa'])
+    ]
+    filtrados.sort(key=lambda t: t['ordem_prazo'])     # o prazo mais próximo primeiro
+
+    paginator = Paginator(filtrados, TRABALHOS_POR_PAGINA_PAINEL)
+    pagina = paginator.get_page(request.GET.get('page'))
+
+    def url_pagina(numero):
+        parametros = request.GET.copy()
+        parametros['page'] = numero
+        return '?' + parametros.urlencode()
+
+    colaboradores = []
+    if pagina.object_list:
+        try:
+            colaboradores = api('GET', '/colaboradores/ativos/', request).get('colaboradores', [])
+        except ApiError:
+            colaboradores = []
+
+    pedidos, total_pedidos = _pedidos_pendentes(request)
+
+    totais = painel.get('totais', {})
     return render(
         request,
-        'laboratorio/dashboard/admin/dashboard_admin.html'
+        'laboratorio/dashboard/admin/dashboard_admin.html',
+        {
+            'totais': [
+                {'chave': 'disponivel', 'rotulo': 'Disponíveis', 'valor': totais.get('disponiveis', 0)},
+                {'chave': 'em_curso', 'rotulo': 'Em curso', 'valor': totais.get('em_curso', 0)},
+                {'chave': 'em_espera', 'rotulo': 'Em espera', 'valor': totais.get('em_espera', 0)},
+                {'chave': 'concluidas', 'rotulo': 'Concluídas hoje', 'valor': totais.get('concluidas_hoje', 0)},
+            ],
+            'trabalhos': pagina.object_list,
+            'tipos': tipos,
+            'prioridades': PRIORIDADES_PAINEL,
+            'estados': estados,
+            'filtros': filtros,
+            'colaboradores': colaboradores,
+            'pedidos': pedidos,
+            'total_pedidos': total_pedidos,
+            'paginacao': {
+                'total': paginator.count,
+                'de': pagina.start_index(),
+                'ate': pagina.end_index(),
+                'paginas': [
+                    {'numero': n, 'url': url_pagina(n), 'atual': n == pagina.number}
+                    for n in paginator.page_range
+                ] if paginator.num_pages > 1 else [],
+                'anterior_url': url_pagina(pagina.previous_page_number()) if pagina.has_previous() else None,
+                'seguinte_url': url_pagina(pagina.next_page_number()) if pagina.has_next() else None,
+            },
+        }
     )
+
+
+TRABALHOS_POR_PAGINA_PAINEL = 5
+
+SITUACOES_PAINEL = {
+    'disponivel': 'Etapa disponível',
+    'em_curso': 'Em curso',
+    'em_espera': 'Em espera',
+    'por_concluir': 'Etapas concluídas',
+    'bloqueado': 'Sem etapa disponível',
+}
+
+PRIORIDADES_PAINEL = ['Alta', 'Média', 'Baixa']
+
+
+def _dias_uteis_ate(data):
+    """Dias úteis (segunda a sexta) de hoje até `data` (negativo se já passou)."""
+    hoje = timezone.localdate()
+    if data == hoje:
+        return 0
+    passo = 1 if data > hoje else -1
+    dias, dia = 0, hoje
+    while dia != data:
+        dia += timedelta(days=passo)
+        if dia.weekday() < 5:
+            dias += passo
+    return dias
+
+
+def _prazo_e_prioridade(valor):
+    """('Hoje', 'Alta'), ('Amanhã', ...), ('Atrasado · 12 Dez 2026', 'Alta')...
+    A BD não guarda prioridade: vem do prazo (dias úteis que faltam)."""
+    data = _converter_data(valor)
+    if isinstance(data, datetime):
+        data = timezone.localtime(data).date() if timezone.is_aware(data) else data.date()
+    if not data:
+        return 'Sem prazo', ''
+    hoje = timezone.localdate()
+    if data < hoje:
+        texto = f'Atrasado · {_data_curta(data)}'
+    elif data == hoje:
+        texto = 'Hoje'
+    elif data == hoje + timedelta(days=1):
+        texto = 'Amanhã'
+    else:
+        texto = _data_curta(data)
+    dias = _dias_uteis_ate(data)
+    prioridade = 'Alta' if dias <= 1 else ('Média' if dias <= 3 else 'Baixa')
+    return texto, prioridade
+
+
+def _cartao_trabalho_painel(trabalho):
+    """Um trabalho do painel pronto para o template."""
+    prazo, prioridade = _prazo_e_prioridade(trabalho.get('prazo'))
+    dentes = ', '.join(_dentes(trabalho.get('dentes')))
+    etapa = trabalho.get('etapa') or None
+    situacao = trabalho.get('situacao') or 'bloqueado'
+    cartao = {
+        'id': trabalho['id'],
+        'referencia': f"TRB-{str(trabalho['id_encomenda']).zfill(3)}-{trabalho['numero']:02d}",
+        'url': reverse('trabalho_detalhe', args=[trabalho['id']]),
+        'estado': trabalho.get('estado') or '',
+        'classe_estado': _classe_estado(trabalho.get('estado')),
+        'tipo_trabalho': trabalho.get('tipo_trabalho') or '',
+        'descricao': ' · '.join(t for t in (
+            trabalho.get('tipo_trabalho'), f'Dentes {dentes}' if dentes else '') if t),
+        'cliente': trabalho.get('cliente') or '—',
+        'paciente': trabalho.get('paciente') or '',
+        'medico': trabalho.get('medico') or '',
+        'prazo': prazo,
+        'prioridade': prioridade,
+        'classe_prioridade': {'Alta': 'alta', 'Média': 'media', 'Baixa': 'baixa'}.get(prioridade, ''),
+        'ordem_prazo': str(trabalho.get('prazo') or '9999-12-31'),
+        'situacao': situacao,
+        'rotulo_situacao': SITUACOES_PAINEL.get(situacao, ''),
+        'etapa': etapa,
+        'etapas': trabalho.get('etapas') or [],
+    }
+    # Etapas que se podem escolher no "Assumir etapa" do painel.
+    cartao['etapas_json'] = json.dumps([
+        {'id': e['id'], 'nome': f"{e['numero']}. {e['designacao']}"}
+        for e in cartao['etapas']
+    ] if situacao == 'disponivel' else [])
+    if etapa and situacao in ('em_curso', 'em_espera') and etapa.get('responsavel'):
+        cartao['com_quem'] = etapa['responsavel']
+    cartao['pesquisa'] = ' '.join(str(v) for v in (
+        cartao['referencia'], cartao['tipo_trabalho'], cartao['cliente'], cartao['paciente'],
+        cartao['medico'], dentes, (etapa or {}).get('designacao', ''), cartao.get('com_quem', ''),
+    ) if v).casefold()
+    return cartao
+
+
+def _pedidos_pendentes(request, limite=6):
+    """Os pedidos que aguardam decisão (contas, encomendas, reaberturas e
+    cancelamentos), os mais recentes primeiro. Devolve (lista, total)."""
+    pedidos = []
+    fontes = (
+        ('clientes', lambda: [
+            (c.get('data_registo'), _cartao_conta(c))
+            for c in api('GET', '/utilizadores/pendentes/', request)['contas']]),
+        ('encomendas', lambda: [
+            (e.get('data_criacao'), _cartao_encomenda(e))
+            for e in api('GET', '/encomendas/pendentes/', request,
+                         params={'situacao': 'pendentes'})['encomendas']]),
+        ('reabertura', lambda: [
+            (s.get('data_pedido'), _cartao_solicitacao(s, 'reabertura'))
+            for s in api('GET', '/solicitacoes/painel/', request,
+                         params={'tipo': 'reabertura', 'situacao': 'pendentes'})['solicitacoes']]),
+        ('cancelamentos', lambda: [
+            (s.get('data_pedido'), _cartao_solicitacao(s, 'cancelamentos'))
+            for s in api('GET', '/solicitacoes/painel/', request,
+                         params={'tipo': 'cancelamentos', 'situacao': 'pendentes'})['solicitacoes']]),
+    )
+    for separador, obter in fontes:
+        try:
+            for data, cartao in obter():
+                if cartao.get('situacao') != 'pendente':
+                    continue
+                cartao['url'] = (reverse('pedidos_admin') + '?'
+                                 + urlencode({'separador': separador, 'situacao': 'pendentes'}))
+                cartao['quando'] = _quando(data)
+                cartao['ordem'] = str(data or '')
+                pedidos.append(cartao)
+        except (ApiError, KeyError, TypeError):
+            continue      # um tipo de pedido que falhe não estraga o painel
+    pedidos.sort(key=lambda p: p['ordem'], reverse=True)
+    return pedidos[:limite], len(pedidos)
 
 
 @requer_tipo(2)
@@ -376,10 +583,17 @@ def _encomenda_do_post(post):
         prefixo = f'trabalho_{n}_'
         natureza = texto(prefixo + 'natureza')
         servico = texto(prefixo + 'servico')
+        da_clinica = texto(prefixo + 'origem') == 'clinica'
+        # Físico: o "Material físico". Digital: o "Material da clínica" (só com
+        # origem Clínica, que a BD obriga a ter descrição - ck_material_clinica).
+        if natureza == 'fisico':
+            material = texto(prefixo + 'material') or None
+        else:
+            material = (texto(prefixo + 'material_clinica') or None) if da_clinica else None
         trabalhos.append({
             'e_digital': natureza == 'digital',
-            'material_da_clinica': texto(prefixo + 'origem') == 'clinica',
-            'material_desc': (texto(prefixo + 'material') or None) if natureza == 'fisico' else None,
+            'material_da_clinica': da_clinica,
+            'material_desc': material,
             'material_obs': (texto(prefixo + 'descricao') or None) if natureza == 'fisico' else None,
             'cor': texto(prefixo + 'cor') or None,
             'dentes': texto(prefixo + 'dentes'),
@@ -390,6 +604,8 @@ def _encomenda_do_post(post):
     return {
         'id_cliente': None if nao_registado or not cliente.isdigit() else int(cliente),
         'cliente_nome_avulso': texto('cliente_nome_avulso') if nao_registado else None,
+        'cliente_nif': texto('cliente_nif') if nao_registado else None,
+        'cliente_telefone': texto('cliente_telefone') if nao_registado else None,
         # Encomenda não tem id de morada: a morada escolhida (ou escrita) vai em texto.
         'morada_avulsa': texto('morada_avulsa') if nao_registado else texto('morada'),
         'medico_nome': texto('medico_nome'),
@@ -400,10 +616,44 @@ def _encomenda_do_post(post):
     }
 
 
+# Campos de anexos de cada trabalho no modal "Criar encomenda", por natureza.
+CAMPOS_ANEXOS = {
+    'fisico': ('ficheiros',),
+    'digital': ('stl_zip', 'fotografias'),
+}
+
+
+def _enviar_anexos(request, id_encomenda):
+    """Envia à API os anexos de cada trabalho da encomenda acabada de criar.
+    Os cartões (trabalho_<n>) seguem a ordem em que os trabalhos foram gravados.
+    Devolve (nº de ficheiros guardados, lista de erros)."""
+    numeros = sorted(
+        {int(c.split('_')[1]) for c in request.POST if re.fullmatch(r'trabalho_\d+_natureza', c)}
+    )
+    if not request.FILES or not numeros:
+        return 0, []
+
+    trabalhos = api('GET', f'/encomendas/{id_encomenda}/trabalhos/', request) or []
+    ids = sorted(t['id'] for t in trabalhos)
+
+    guardados, erros = 0, []
+    for n, id_trabalho in zip(numeros, ids):
+        natureza = request.POST.get(f'trabalho_{n}_natureza', '')
+        for categoria in CAMPOS_ANEXOS.get(natureza, ()):
+            for ficheiro in request.FILES.getlist(f'trabalho_{n}_{categoria}'):
+                try:
+                    api('POST', f'/trabalhos/{id_trabalho}/ficheiros/enviar/', request,
+                        json={'categoria': categoria}, ficheiros={'ficheiro': ficheiro})
+                    guardados += 1
+                except ApiError as erro:
+                    erros.append(f'{ficheiro.name}: {erro.detalhe}')
+    return guardados, erros
+
+
 @requer_tipo(1)
 def encomendas_admin(request):
 
-    # CRIAR ENCOMENDA (botão CONFIRMAR do modal). Os anexos ainda não são enviados.
+    # CRIAR ENCOMENDA (botão CONFIRMAR do modal), com os anexos de cada trabalho.
     if request.method == 'POST' and request.POST.get('acao') == 'criar':
         try:
             resposta = api(
@@ -422,6 +672,22 @@ def encomendas_admin(request):
                 )
             else:
                 messages.success(request, f'Encomenda{referencia} criada. Aguarda aprovação.')
+
+            # A encomenda já ficou gravada: um anexo que falhe só dá aviso.
+            if id_encomenda.isdigit():
+                try:
+                    guardados, erros = _enviar_anexos(request, id_encomenda)
+                except ApiError as erro:
+                    guardados, erros = 0, [erro.detalhe]
+                if guardados:
+                    messages.success(
+                        request, f'{guardados} ficheiro{"s" if guardados > 1 else ""} anexado'
+                        f'{"s" if guardados > 1 else ""} à encomenda{referencia}.'
+                    )
+                if erros:
+                    messages.warning(
+                        request, 'Alguns anexos não foram guardados — ' + '; '.join(erros)
+                    )
         except ApiError as erro:
             if erro.status == 401:
                 return _sessao_invalida(request)
@@ -744,8 +1010,10 @@ def _decidir_pedido(request, tipo, id_pedido, autorizar):
         return f'{referencia} não autorizada.'
 
     if tipo == 'solicitacao':
-        api('POST', f'/solicitacoes/{id_pedido}/decidir-painel/', request, json={'aprovar': autorizar})
-        return 'Pedido autorizado.' if autorizar else 'Pedido não autorizado.'
+        resposta = api('POST', f'/solicitacoes/{id_pedido}/decidir-painel/', request,
+                       json={'aprovar': autorizar}) or {}
+        return resposta.get('mensagem') or (
+            'Pedido autorizado.' if autorizar else 'Pedido não autorizado.')
 
     raise ApiError(400, 'Pedido inválido.')
 
@@ -1002,6 +1270,10 @@ def encomenda_detalhe(request, id):
         atual = next((p['nome'] for p in passos if p['situacao'] == 'atual'), 'Entrega')
         encomenda['fase'], encomenda['classe_fase'] = atual, classes_fase[atual]
 
+    # A reabertura só se pode pedir com a encomenda concluída (fase Entrega).
+    if encomenda['classe_fase'] != 'entrega':
+        opcoes_pedido.pop('reabertura', None)
+
     return render(
         request,
         'laboratorio/dashboard/encomenda_detalhe.html',
@@ -1017,6 +1289,386 @@ def encomenda_detalhe(request, id):
     )
 
 
+# ==============================================================
+# DETALHE DE UM TRABALHO (admin, colaboradores e o cliente dono)
+# ==============================================================
+
+SEPARADORES_TRABALHO = ('informacao', 'ficheiros', 'notas')
+
+# Ficheiros e fotos que se podem anexar a uma nota de uma só vez.
+MAXIMO_ANEXOS_NOTA = 10
+EXTENSOES_ANEXO_NOTA = ('.stl,.zip,.jpg,.jpeg,.png,.heic,.heif,.webp,.gif,'
+                        '.pdf,.obj,.ply,.dcm')
+
+ESTADOS_ETAPA = {
+    'concluida': 'Concluída',
+    'em_curso': 'Em curso',
+    'disponivel': 'Disponível',
+    'espera': 'Em espera',
+    'bloqueada': 'Por iniciar',
+}
+
+# Dentes do odontograma (numeração FDI), os mesmos do criar encomenda.
+DENTES_FDI = {str(q * 10 + n) for q in (1, 2, 3, 4) for n in range(1, 9)}
+
+
+def _data_hora_curta(valor):
+    """Ex.: '2026-12-10T09:35:00' -> '10/12 - 09:35' (vazio -> None)."""
+    data = _converter_data(valor)
+    if not data:
+        return None
+    if not isinstance(data, datetime):
+        return data.strftime('%d/%m')
+    if timezone.is_aware(data):
+        data = timezone.localtime(data)
+    return data.strftime('%d/%m - %H:%M')
+
+
+def _etapas_do_trabalho(etapas, em_espera):
+    """Prepara as etapas para a página. A situação de cada etapa (concluída,
+    em curso, disponível ou bloqueada) vem da API, que aplica a regra:
+    as administrativas seguem a ordem, as de produção podem ser feitas em
+    qualquer ordem depois das administrativas anteriores."""
+    fim_anterior = None
+    for etapa in etapas:
+        situacao = etapa.get('situacao') or 'bloqueada'
+        quando = {
+            'concluida': etapa.get('data_fim'),
+            'em_curso': etapa.get('data_inicio'),
+            'disponivel': fim_anterior,
+        }.get(situacao)
+        if situacao == 'em_curso' and em_espera:
+            situacao = 'espera'
+        etapa['classe'] = situacao
+        etapa['estado'] = ESTADOS_ETAPA[situacao]
+        etapa['dica'] = (
+            ('Só depois de concluir as etapas anteriores' if etapa.get('e_administrativa')
+             else f"Só depois de concluir {etapa.get('bloqueada_por')}")
+            if etapa.get('situacao') == 'bloqueada' else ''
+        )
+        etapa['quando'] = _data_hora_curta(quando)
+        etapa['tipo'] = 'Administrativa' if etapa.get('e_administrativa') else 'Produção'
+        # Pode ser escolhida em "Assumir etapa"? (em espera, retoma-se a que estava em curso)
+        etapa['pode_assumir'] = etapa.get('situacao') == 'disponivel' or (
+            em_espera and etapa.get('situacao') == 'em_curso'
+        )
+        etapa['motivo_bloqueio'] = {
+            'concluida': 'concluída',
+            'em_curso': 'em curso',
+            'bloqueada': 'depois das etapas anteriores' if etapa.get('e_administrativa')
+                         else f"depois de {etapa.get('bloqueada_por')}",
+        }.get(etapa.get('situacao'), '')
+        fim_anterior = etapa.get('data_fim') or fim_anterior
+    return etapas
+
+
+def _dentes(texto):
+    """'14, 15,16' -> ['14', '15', '16'] (só números de dentes válidos)."""
+    partes = {parte.strip() for parte in re.split(r'[,;\s]+', texto or '')}
+    return sorted(partes & DENTES_FDI, key=int)
+
+
+@requer_tipo(1, 2, 3)
+def trabalho_detalhe(request, id):
+    tipo = request.session.get('tipo_utilizador_id')
+    e_laboratorio = tipo in (1, 2)
+
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        separador = 'notas' if acao == 'nota' else 'informacao'
+        try:
+            if not e_laboratorio:
+                raise ApiError(403, 'Não tens permissões para alterar este trabalho.')
+
+            if acao == 'nota':
+                tipo_nota = request.POST.get('tipo_nota')
+                if tipo_nota not in ('interna', 'externa'):
+                    raise ApiError(400, 'Escolhe se a nota é interna ou externa.')
+                anexos = request.FILES.getlist('anexos')
+                if len(anexos) > MAXIMO_ANEXOS_NOTA:
+                    raise ApiError(400, f'Uma nota pode levar no máximo {MAXIMO_ANEXOS_NOTA} ficheiros.')
+                nota = api('POST', f'/trabalhos/{id}/notas/criar/', request, json={
+                    'texto': request.POST.get('texto', '').strip(),
+                    'visivel_cliente': tipo_nota == 'externa',
+                })
+                # A nota já ficou gravada: um anexo que falhe só dá aviso.
+                erros = []
+                for ficheiro in anexos:
+                    try:
+                        api('POST', f'/trabalhos/{id}/ficheiros/enviar/', request,
+                            json={'categoria': 'ficheiros', 'id_nota': nota.get('id')},
+                            ficheiros={'ficheiro': ficheiro})
+                    except ApiError as erro:
+                        erros.append(f'{ficheiro.name}: {erro.detalhe}')
+                guardados = len(anexos) - len(erros)
+                if guardados:
+                    messages.success(request, f'Nota {tipo_nota} criada com {guardados} ficheiro'
+                                              f'{"s" if guardados > 1 else ""}.')
+                else:
+                    messages.success(request, f'Nota {tipo_nota} criada.')
+                if erros:
+                    messages.warning(request, 'Alguns ficheiros da nota não foram guardados — '
+                                              + '; '.join(erros))
+
+            elif acao in ('assumir', 'espera', 'concluir_etapa', 'concluir_trabalho'):
+                # As etapas são sempre lidas de novo da API (não do formulário).
+                trabalho = api('GET', f'/trabalhos/{id}/detalhe/', request)
+                etapas = trabalho.get('etapas', [])
+                escolhida = next(
+                    (e for e in etapas if str(e['id']) == request.POST.get('id_etapa', '')), None
+                )
+
+                if acao == 'assumir':
+                    if escolhida is None:
+                        raise ApiError(400, 'Escolhe a etapa a assumir.')
+                    # A API confirma a regra da ordem das etapas e que só o
+                    # administrador encaminha (para um colaborador ativo).
+                    dados = {'id_etapa': escolhida['id']}
+                    if request.POST.get('destino') == 'colaborador':
+                        id_colaborador = request.POST.get('id_colaborador', '')
+                        if not id_colaborador.isdigit():
+                            raise ApiError(400, 'Escolhe o colaborador para quem encaminhar a etapa.')
+                        dados['id_colaborador'] = int(id_colaborador)
+                    resposta = api('POST', f'/trabalhos/{id}/assumir/', request, json=dados)
+                    if 'id_colaborador' in dados:
+                        messages.success(request, (resposta or {}).get(
+                            'mensagem', f'Etapa {escolhida["designacao"]} encaminhada.'))
+                    else:
+                        messages.success(request, f'Assumiste a etapa {escolhida["designacao"]}.')
+
+                elif acao == 'espera':
+                    motivo = request.POST.get('motivo', '').strip()
+                    if not motivo:
+                        raise ApiError(400, 'Indica o motivo da espera.')
+                    api('POST', f'/trabalhos/{id}/espera/', request, json={'motivo': motivo})
+                    messages.success(request, 'Trabalho colocado em espera.')
+
+                elif acao == 'concluir_etapa':
+                    if escolhida is None or escolhida.get('situacao') != 'em_curso':
+                        raise ApiError(400, 'Só se pode concluir uma etapa que esteja em curso.')
+                    # Concluir e encaminhar: a etapa seguinte fica logo para um
+                    # colaborador (a API confirma a regra das etapas).
+                    dados = {}
+                    if request.POST.get('destino') == 'colaborador':
+                        id_colaborador = request.POST.get('id_colaborador', '')
+                        id_seguinte = request.POST.get('id_etapa_seguinte', '')
+                        if not id_colaborador.isdigit():
+                            raise ApiError(400, 'Escolhe o colaborador para quem encaminhar a etapa seguinte.')
+                        if not id_seguinte.isdigit():
+                            raise ApiError(400, 'Escolhe a etapa a encaminhar.')
+                        dados = {'id_colaborador': int(id_colaborador),
+                                 'id_etapa_seguinte': int(id_seguinte)}
+                    resposta = api('POST', f'/execucoes/{escolhida["id_execucao"]}/finalizar/',
+                                   request, json=dados)
+                    if dados:
+                        messages.success(request, f'Etapa {escolhida["designacao"]} concluída. '
+                                         + (resposta or {}).get('mensagem', '').replace('Etapa concluída. ', ''))
+                    else:
+                        messages.success(request, f'Etapa {escolhida["designacao"]} concluída.')
+
+                else:
+                    # Conclui o trabalho todo: a API fecha também as etapas em curso.
+                    api('POST', f'/trabalhos/{id}/concluir/', request, json={})
+                    messages.success(request, 'Trabalho concluído.')
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+        # Assumir a partir do painel do administrador: volta ao painel.
+        if request.POST.get('voltar') == 'painel' and tipo == 1:
+            return redirect('dashboard_admin')
+        return redirect(f"{reverse('trabalho_detalhe', args=[id])}?separador={separador}")
+
+    try:
+        trabalho = api('GET', f'/trabalhos/{id}/detalhe/', request)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        return redirect(LISTA_POR_TIPO.get(tipo, 'entrar'))
+
+    trabalho['referencia'] = f"#TRB-{str(trabalho['id_encomenda']).zfill(3)}-{trabalho['numero']:02d}"
+    trabalho['classe_estado'] = _classe_estado(trabalho.get('estado'))
+    passo = _passo_trabalho(trabalho.get('estado'))
+    concluido = passo == 5
+    em_espera = 'espera' in (trabalho.get('estado') or '').lower()
+
+    etapas = _etapas_do_trabalho(trabalho.pop('etapas', []), em_espera)
+    em_curso = [e for e in etapas if e.get('situacao') == 'em_curso']
+    disponiveis = [e for e in etapas if e.get('situacao') == 'disponivel']
+    assumiveis = [e for e in etapas if e['pode_assumir']]
+
+    # Uma etapa em curso com outra pessoa (assumida ou encaminhada) põe o
+    # trabalho no domínio dela: os outros, admin incluído, ficam com os botões
+    # bloqueados até ela concluir a etapa. A API confirma o mesmo.
+    eu = getattr(request, 'id_utilizador', None)
+    minhas_em_curso = [e for e in em_curso if e.get('id_responsavel') in (None, eu)]
+    de_outros = [e for e in em_curso
+                 if e.get('id_responsavel') is not None and e.get('id_responsavel') != eu]
+    com_outra_pessoa = (
+        f"Este trabalho está com {de_outros[0].get('responsavel') or 'outra pessoa'} "
+        f"(etapa {de_outros[0]['designacao']}): só essa pessoa lhe pode mexer até concluir a etapa."
+        if de_outros else ''
+    )
+
+    # Caixa "Etapa atual": a primeira em curso ou, se não houver, a primeira disponível.
+    atual = (em_curso or disponiveis or [None])[0]
+    if atual:
+        if em_espera:
+            atual['descricao'] = 'Trabalho em espera'
+        elif atual.get('situacao') == 'em_curso':
+            atual['descricao'] = ' · '.join(
+                parte for parte in (f"Em curso · {atual.get('responsavel') or 'Sem responsável'}",
+                                    f"desde {atual['quando']}" if atual['quando'] else '') if parte
+            )
+        else:
+            atual['descricao'] = 'Disponível para atribuição'
+        outras = [e['designacao'] for e in (em_curso if atual in em_curso else disponiveis) if e is not atual]
+        if outras:
+            atual['outras'] = ('Também em curso: ' if atual in em_curso else 'Também disponível: ') + ', '.join(outras)
+
+    dentes = _dentes(trabalho.get('dentes'))
+
+    _preparar_ficheiros(
+        trabalho.get('ficheiros', []),
+        lambda id_ficheiro: reverse('descarregar_ficheiro', args=[trabalho['id'], id_ficheiro]),
+        lambda id_ficheiro: reverse('ver_ficheiro', args=[trabalho['id'], id_ficheiro]),
+    )
+
+    for nota in trabalho.get('notas', []):
+        nota['quando'] = _quando(nota.get('data'))
+        _preparar_ficheiros(
+            nota.get('ficheiros', []),
+            lambda id_ficheiro: reverse('descarregar_ficheiro', args=[trabalho['id'], id_ficheiro]),
+            lambda id_ficheiro: reverse('ver_ficheiro', args=[trabalho['id'], id_ficheiro]),
+        )
+        for ficheiro in nota.get('ficheiros', []):
+            extensao = ficheiro['nome'].rsplit('.', 1)[-1].lower() if '.' in ficheiro['nome'] else ''
+            ficheiro['e_foto'] = bool(ficheiro['url_ver']) and extensao in ('jpg', 'jpeg', 'png', 'webp', 'gif')
+
+    pode_mexer = e_laboratorio and trabalho.get('encomenda_aceite') and not concluido
+    separador = request.GET.get('separador')
+
+    # Encaminhar: ao assumir só o administrador; ao concluir uma etapa, o
+    # administrador e os colaboradores (a etapa seguinte vai para um colaborador).
+    colaboradores = []
+    if pode_mexer and not de_outros and ((tipo == 1 and assumiveis) or (minhas_em_curso and not em_espera)):
+        try:
+            colaboradores = api('GET', '/colaboradores/ativos/', request).get('colaboradores', [])
+        except ApiError:
+            colaboradores = []
+
+    return render(
+        request,
+        'laboratorio/dashboard/trabalho_detalhe.html',
+        {
+            'trabalho': trabalho,
+            'passos': _passos(PASSOS_TRABALHO, passo),
+            'etapas': etapas,
+            'atual': atual,
+            'etapas_em_curso': minhas_em_curso,
+            'ha_etapas_em_curso': bool(em_curso),
+            'com_outra_pessoa': com_outra_pessoa,
+            'etapas_assumiveis': assumiveis,
+            'primeira_assumivel': assumiveis[0]['id'] if assumiveis else None,
+            'nome_utilizador': getattr(request, 'nome_utilizador', '') or 'ti',
+            'concluido': concluido,
+            'em_espera': em_espera,
+            'pode_mexer': pode_mexer,
+            'pode_concluir_trabalho': pode_mexer and bool(etapas) and all(
+                e.get('situacao') == 'concluida' for e in etapas),
+            'etapas_por_concluir': sum(1 for e in etapas if e.get('situacao') != 'concluida'),
+            # Etapas que podem vir a seguir (ainda não começadas), para encaminhar.
+            'etapas_seguintes': [e for e in etapas if e.get('situacao') in ('disponivel', 'bloqueada')],
+            'e_laboratorio': e_laboratorio,
+            'extensoes_anexo_nota': EXTENSOES_ANEXO_NOTA,
+            'maximo_anexos_nota': MAXIMO_ANEXOS_NOTA,
+            'e_admin': tipo == 1,
+            'colaboradores': colaboradores,
+            'dentes': dentes,
+            'informacao': [
+                ('Tipo de trabalho', trabalho.get('tipo_trabalho')),
+                ('Natureza', 'Digital' if trabalho.get('e_digital') else 'Físico'),
+                ('Material', trabalho.get('material')),
+                ('Origem do material', 'Clínica' if trabalho.get('material_da_clinica') else 'Laboratório'),
+                ('Cor', trabalho.get('cor')),
+                ('Próxima consulta', _data_curta(trabalho.get('data_proxima_consulta'))),
+                ('Prazo de entrega', _data_curta(trabalho.get('prazo'))),
+            ],
+            'separador': separador if separador in SEPARADORES_TRABALHO else 'informacao',
+            'url_voltar': reverse('encomenda_detalhe', args=[trabalho['id_encomenda']]),
+        }
+    )
+
+
+def _descarregar(request, id_ficheiro, url_erro, ver=False):
+    """O site pede o conteúdo do ficheiro à API (que confirma se o utilizador
+    o pode ver) e entrega-o ao browser tal como foi enviado (um ZIP continua
+    a ser um ZIP: é descarregado, não é aberto)."""
+    try:
+        conteudo, tipo, disposicao = api(
+            'GET', f'/ficheiros/{id_ficheiro}/descarregar/', request, bruto=True,
+            params={'ver': '1'} if ver else None,
+        )
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        return redirect(url_erro)
+
+    resposta = HttpResponse(conteudo, content_type=tipo or 'application/octet-stream')
+    resposta['Content-Disposition'] = disposicao or 'attachment'
+    resposta['X-Content-Type-Options'] = 'nosniff'
+    return resposta
+
+
+@requer_tipo(1, 2, 3)
+def descarregar_ficheiro(request, id_trabalho, id_ficheiro):
+    """Ficheiro descarregado a partir da página do trabalho."""
+    return _descarregar(
+        request, id_ficheiro,
+        f"{reverse('trabalho_detalhe', args=[id_trabalho])}?separador=ficheiros",
+    )
+
+
+@requer_tipo(1, 2, 3)
+def ver_ficheiro(request, id_trabalho, id_ficheiro):
+    """PDF ou imagem aberto no browser (num separador novo) para ver."""
+    return _descarregar(
+        request, id_ficheiro,
+        f"{reverse('trabalho_detalhe', args=[id_trabalho])}?separador=ficheiros",
+        ver=True,
+    )
+
+
+# Extensões que o browser consegue mostrar (as mesmas que a API deixa abrir).
+EXTENSOES_PARA_VER = ('pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif')
+
+
+def _preparar_ficheiros(ficheiros, url_descarregar, url_ver=None):
+    """Nome, data e endereços de descarga (e de ver, para PDF e imagens) de
+    cada ficheiro, para os templates."""
+    for ficheiro in ficheiros:
+        caminho = ficheiro.get('caminho') or ''
+        ficheiro['nome'] = caminho.replace('\\', '/').rsplit('/', 1)[-1] or 'Ficheiro'
+        ficheiro['quando'] = _quando(ficheiro.get('data'))
+        ficheiro['externo'] = caminho.startswith(('http://', 'https://'))
+        ficheiro['url'] = caminho if ficheiro['externo'] else url_descarregar(ficheiro['id'])
+        extensao = ficheiro['nome'].rsplit('.', 1)[-1].lower() if '.' in ficheiro['nome'] else ''
+        ficheiro['url_ver'] = (
+            url_ver(ficheiro['id'])
+            if url_ver and not ficheiro['externo'] and extensao in EXTENSOES_PARA_VER
+            else None
+        )
+        if not ficheiro.get('tipo'):
+            ficheiro['tipo'] = {
+                'zip': 'ZIP', 'stl': 'STL', 'pdf': 'PDF', 'jpg': 'Fotografia',
+                'jpeg': 'Fotografia', 'png': 'Fotografia', 'heic': 'Fotografia',
+                'webp': 'Fotografia',
+            }.get(extensao, 'Ficheiro')
+    return ficheiros
+
+
 @requer_tipo(2)
 def encomendas_colaborador(request):
     return render(
@@ -1024,12 +1676,6 @@ def encomendas_colaborador(request):
         'laboratorio/dashboard/colaborador/encomendas.html'
     )
 
-@requer_tipo(3)
-def encomendas_cliente(request):
-    return render(
-        request,
-        'laboratorio/dashboard/colaborador/encomendas.html'
-    )
 
 # ==============================================================
 # UTILIZADORES (administrador)
@@ -1252,7 +1898,15 @@ def utilizadores_admin(request):
 # ==============================================================
 
 def _voltar_as_notificacoes(request):
-    """Volta à lista, mantendo o filtro "não lidas" se estava ativo."""
+    """Depois de marcar como lida: vai para o pedido da notificação (se o
+    pedido indicar um endereço deste site) ou volta à lista."""
+    destino = request.POST.get('ir', '')
+
+    if destino.startswith('/') and url_has_allowed_host_and_scheme(
+        destino, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(destino)
+
     destino = reverse('notificacoes')
 
     if request.POST.get('filtro') == 'nao_lidas':
@@ -1261,21 +1915,73 @@ def _voltar_as_notificacoes(request):
     return redirect(destino)
 
 
+# Filtro da página de notificações (o administrador filtra também pelo tipo de pedido).
+FILTROS_NOTIFICACOES = [('todas', 'Todas as notificações'), ('nao_lidas', 'Não lidas')]
+FILTROS_NOTIFICACOES_ADMIN = FILTROS_NOTIFICACOES + [
+    ('clientes', 'Contas de clientes'),
+    ('encomendas', 'Encomendas'),
+    ('reabertura', 'Pedidos de reabertura'),
+    ('cancelamentos', 'Pedidos de cancelamento'),
+]
+
+
+def _cartao_notificacao(notificacao):
+    """Cartão da página de notificações. Se for de um pedido (administrador),
+    mostra o pedido como na página Pedidos e leva até ele ao clicar."""
+    pedido = notificacao.get('pedido')
+
+    if pedido:
+        separador = pedido['separador']
+        if separador == 'clientes':
+            cartao = _cartao_conta(pedido['dados'])
+        elif separador == 'encomendas':
+            cartao = _cartao_encomenda(pedido['dados'])
+        else:
+            cartao = _cartao_solicitacao(pedido['dados'], separador)
+        cartao['etiqueta'] = ETIQUETA_SITUACAO.get(cartao['situacao'], '')
+        cartao['ir'] = reverse('pedidos_admin') + '?' + urlencode({
+            'separador': separador, 'situacao': 'todos', 'pesquisa': pedido['referencia'],
+        })
+        cartao['filtro'] = separador
+    else:
+        linhas = [linha for linha in (notificacao.get('descricao') or '').splitlines() if linha.strip()]
+        id_encomenda = notificacao.get('id_encomenda')
+        cartao = {
+            'referencia': f'ENC-{id_encomenda:03d}' if id_encomenda else '',
+            'situacao': '',
+            'etiqueta': '',
+            'titulo': notificacao.get('titulo') or '',
+            'subtitulo': _quando(notificacao.get('data')),
+            'quem': notificacao.get('categoria') or (linhas.pop(0) if len(linhas) > 1 else ''),
+            'detalhes': linhas,
+            'ir': '',
+            'filtro': 'outras',
+        }
+
+    cartao['id_notificacao'] = notificacao['id']
+    cartao['lida'] = bool(notificacao.get('lida'))
+    # "NOVA" nas notificações quer dizer "por ler".
+    cartao['nova'] = not cartao['lida']
+    cartao['quando'] = _quando(notificacao.get('data'))
+    cartao['texto'] = ' '.join(
+        [cartao['referencia'], cartao['titulo'], cartao['subtitulo'], cartao['quem']]
+        + list(cartao['detalhes'])
+    )
+    return cartao
+
+
 @requer_tipo(1, 2, 3)
 def notificacoes(request):
-    filtro = 'nao_lidas' if request.GET.get('filtro') == 'nao_lidas' else 'todas'
-    lista = []
+    e_admin = request.session.get('tipo_utilizador_id') == 1
+    filtros = FILTROS_NOTIFICACOES_ADMIN if e_admin else FILTROS_NOTIFICACOES
+    filtro = request.GET.get('filtro', 'todas')
+    if filtro not in dict(filtros):
+        filtro = 'todas'
+    cartoes = []
 
     try:
-        lista = api(
-            'GET', '/notificacoes/', request,
-            params={'filtro': filtro}
-        )
-
-        # A API envia a data em texto; converte para o template a formatar.
-        for notificacao in lista:
-            if isinstance(notificacao.get('data'), str):
-                notificacao['data'] = parse_datetime(notificacao['data'])
+        lista = api('GET', '/notificacoes/', request)
+        cartoes = [_cartao_notificacao(notificacao) for notificacao in lista]
 
     except ApiError as erro:
         if erro.status == 401:
@@ -1285,7 +1991,12 @@ def notificacoes(request):
     return render(
         request,
         'laboratorio/dashboard/notificacoes.html',
-        {'notificacoes': lista, 'filtro': filtro}
+        {
+            'notificacoes': cartoes,
+            'filtros': filtros,
+            'filtro': filtro,
+            'por_ler': sum(1 for cartao in cartoes if not cartao['lida']),
+        }
     )
 
 
@@ -1297,7 +2008,9 @@ def notificacao_ler(request, id):
     except ApiError as erro:
         if erro.status == 401:
             return _sessao_invalida(request)
-        messages.error(request, erro.detalhe)
+        # Já lida ou não encontrada: segue na mesma para o pedido.
+        if erro.status != 404:
+            messages.error(request, erro.detalhe)
 
     return _voltar_as_notificacoes(request)
 
@@ -1316,12 +2029,106 @@ def notificacoes_ler_todas(request):
 
 
 # ==============================================================
+# PERFIL (todos os perfis: abre-se no nome do utilizador, no menu lateral)
+# ==============================================================
+
+PERFIL_POR_TIPO = {
+    1: ('laboratorio/dashboard/admin/perfil.html', 'Administrador'),
+    2: ('laboratorio/dashboard/colaborador/perfil.html', 'Colaborador'),
+    3: ('laboratorio/dashboard/cliente/perfil.html', 'Cliente'),
+}
+
+
+@requer_tipo(1, 2, 3)
+def perfil(request):
+    """Os dados da conta de quem tem a sessão iniciada (vêm da API). As
+    alterações fazem-se em modais que pedem sempre a palavra-passe atual:
+    administrador e colaborador mudam o email; o cliente muda também o NIF,
+    o telefone e as moradas. A palavra-passe muda-se em alterar_password."""
+    tipo = request.session.get('tipo_utilizador_id')
+    abrir = request.GET.get('abrir', '')
+    if abrir not in MODAIS_PERFIL:
+        abrir = ''
+    dados_form = None
+
+    if request.method == 'POST' and request.POST.get('acao') == 'dados':
+        corpo = {
+            'password_atual': request.POST.get('password_atual', ''),
+            'email': request.POST.get('email', '').strip(),
+        }
+        if tipo == 3:
+            corpo.update({
+                'telefone': request.POST.get('telefone', '').strip(),
+                'nif': request.POST.get('nif', '').strip(),
+                'moradas': _moradas_do_post(request),
+            })
+        try:
+            api('POST', '/perfil/editar/', request, json=corpo)
+            messages.success(request, 'Dados atualizados.' if tipo == 3 else 'E-mail atualizado.')
+            return redirect('perfil')
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            # Volta a abrir o modal com o que foi escrito (menos a palavra-passe).
+            messages.error(request, erro.detalhe)
+            abrir = 'dados'
+            dados_form = corpo
+
+    try:
+        dados = api('GET', '/perfil/', request)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        return redirect(DASHBOARD_POR_TIPO.get(tipo, 'entrar'))
+
+    tipo = dados.get('id_tipo_utilizador')
+    template, papel = PERFIL_POR_TIPO[tipo]
+    nome = dados.get('nome') or ''
+    perfil_dados = {
+        'nome': nome,
+        'inicial': nome[:1].upper(),
+        'email': dados.get('email') or '',
+        'papel': papel,
+        'e_cliente': tipo == 3,
+        'nif': dados.get('nif') or '',
+        'telefone': dados.get('telefone') or '',
+        'moradas': dados.get('moradas') or [],
+    }
+
+    # O formulário começa com os dados atuais (ou com o que se escreveu, depois de um erro).
+    formulario = {
+        'email': perfil_dados['email'],
+        'nif': perfil_dados['nif'],
+        'telefone': perfil_dados['telefone'],
+        'moradas': perfil_dados['moradas'] or [{'id': '', 'morada': ''}],
+    }
+    if dados_form is not None:
+        formulario.update({k: v for k, v in dados_form.items() if k != 'password_atual'})
+        if tipo == 3:
+            formulario['moradas'] = dados_form.get('moradas') or [{'id': '', 'morada': ''}]
+
+    return render(request, template, {
+        'perfil': perfil_dados,
+        'formulario': formulario,
+        'abrir': abrir,
+        'max_moradas': MAX_MORADAS_PERFIL,
+        'url_dashboard': reverse(DASHBOARD_POR_TIPO[tipo]),
+    })
+
+
+MODAIS_PERFIL = ('dados', 'palavra_passe')
+MAX_MORADAS_PERFIL = 4
+
+
+# ==============================================================
 # ALTERAR PALAVRA-PASSE (todos os perfis)
 # ==============================================================
 
 @requer_tipo(1, 2, 3)
 def alterar_password(request):
-    pagina = 'laboratorio/dashboard/perfil.html'
+    # A palavra-passe muda-se num modal da página de perfil.
+    modal = reverse('perfil') + '?abrir=palavra_passe'
 
     if request.method == 'POST':
         try:
@@ -1337,7 +2144,7 @@ def alterar_password(request):
             if erro.status == 401:
                 return _sessao_invalida(request)
             messages.error(request, erro.detalhe)
-            return render(request, pagina, status=429 if erro.status == 429 else 200)
+            return redirect(modal)
 
         # A API devolve um token novo: esta sessão continua e todas as outras
         # (outros dispositivos, ou um atacante) deixam de servir.
@@ -1345,6 +2152,6 @@ def alterar_password(request):
         request.session.cycle_key()
 
         messages.success(request, 'Palavra-passe alterada com sucesso.')
-        return redirect('alterar_password')
+        return redirect('perfil')
 
-    return render(request, pagina)
+    return redirect(modal)

@@ -8,6 +8,7 @@ from rest_framework.response import Response
 
 from api.authentication import gerar_token, ip_do_cliente
 from api.basedados import (
+    notificar_nova_conta,
     ESTADOS_AUTORIZADOS,
     atualizar_password,
     contar_notificacoes_nao_lidas,
@@ -120,6 +121,11 @@ def registo(request):
         )
     except ValueError as erro:
         return Response({'erro': str(erro)}, status=400)
+
+    # Os administradores recebem uma notificação do novo pedido de conta.
+    notificar_nova_conta(
+        id_utilizador, (dados.get('nome') or '').strip(), (dados.get('email') or '').strip()
+    )
 
     return Response({
         'mensagem': 'Pedido de registo enviado. Aguarda a aprovação do administrador.',

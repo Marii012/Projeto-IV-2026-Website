@@ -1,10 +1,11 @@
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.http import Http404
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.basedados import (
+    notificar_nova_encomenda,
     TIPO_ADMINISTRADOR,
     TIPO_CLIENTE,
     aprovar_encomenda,
@@ -18,6 +19,7 @@ from api.basedados import (
     listar_estados_das_encomendas,
     obter_encomenda,
     obter_id_cliente_por_utilizador,
+    obter_ou_criar_cliente_nao_registado,
     recusar_encomenda,
     listar_encomendas_resumo,
     listar_trabalhos_da_encomenda,
@@ -132,12 +134,31 @@ def criar(request):
             validar_cliente=request.user.tipo_utilizador != TIPO_CLIENTE
         )
 
+        cliente_nome_avulso = dados.get('cliente_nome_avulso')
+
         with transaction.atomic():
+
+            # Cliente não registado: passa a ter um id de cliente (sem data de
+            # aprovação nem utilizador), e a encomenda fica ligada a esse id.
+            # Se a BD ainda não aceitar clientes sem conta (id_utilizador ou
+            # nif NOT NULL, nif UNIQUE), a encomenda fica como antes: só com
+            # o nome do cliente (cliente_nome_avulso).
+            if not id_cliente and (cliente_nome_avulso or '').strip():
+                try:
+                    with transaction.atomic():
+                        id_cliente = obter_ou_criar_cliente_nao_registado(
+                            cliente_nome_avulso,
+                            dados.get('cliente_nif'),
+                            dados.get('cliente_telefone'),
+                        )
+                    cliente_nome_avulso = None
+                except IntegrityError:
+                    id_cliente = None
 
             id_encomenda = criar_encomenda(
                 request.user.id,
                 id_cliente,
-                dados.get('cliente_nome_avulso'),
+                cliente_nome_avulso,
                 dados.get('morada_avulsa'),
                 dados['medico_nome'].strip(),
                 dados['paciente_identificador'].strip(),
@@ -169,6 +190,10 @@ def criar(request):
             data_limite = None
             if request.user.tipo_utilizador == TIPO_ADMINISTRADOR:
                 data_limite = aprovar_encomenda(id_encomenda, request.user.id)
+
+        # Fica à espera de aprovação: os administradores são notificados.
+        if data_limite is None:
+            notificar_nova_encomenda(id_encomenda, request.user.id, request.user.nome)
 
         return Response({
             'mensagem': 'Encomenda criada com sucesso.',
@@ -232,6 +257,9 @@ def validar_dados_encomenda(dados, trabalhos, validar_cliente=True):
             raise ValueError(f'O trabalho {i} não é válido.')
         if not (trabalho.get('dentes') or '').strip():
             raise ValueError(f'Escolhe os dentes do trabalho {i}.')
+        # Regra da BD (ck_material_clinica): material da clínica tem de ser descrito.
+        if trabalho.get('material_da_clinica') and not (trabalho.get('material_desc') or '').strip():
+            raise ValueError(f'No trabalho {i} o material vem da clínica: descreve o material.')
 
 
 @api_view(['POST'])

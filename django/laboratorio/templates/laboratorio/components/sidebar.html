@@ -1,10 +1,11 @@
 {% load static %}
 
-<div class="sidebar">
+<div class="admin-sidebar">
 
     <!-- LOGÓTIPO -->
 
-    <div class="sidebar-brand">
+    <div class="admin-brand">
+
         <a href="
             {% if request.session.tipo_utilizador_id == 1 %}
                 {% url 'dashboard_admin' %}
@@ -19,11 +20,13 @@
                 alt="Laboratório Catarina Domingos"
             >
         </a>
+
     </div>
+
 
     <!-- MENU DE NAVEGAÇÃO -->
 
-    <nav class="sidebar-nav nav flex-column" aria-label="Menu principal">
+    <nav class="admin-nav nav flex-column" aria-label="Menu principal">
 
         {% with tipo=request.session.tipo_utilizador_id %}
 
@@ -48,6 +51,14 @@
                 </a>
 
                 <a
+                    class="nav-link {% if request.resolver_match.url_name == 'pedidos_admin' %}active{% endif %}"
+                    href="{% url 'pedidos_admin' %}"
+                >
+                    <span class="nav-icon">◇</span>
+                    <span>Pedidos</span>
+                </a>
+
+                <a
                     class="nav-link {% if request.resolver_match.url_name == 'utilizadores_admin' %}active{% endif %}"
                     href="{% url 'utilizadores_admin' %}"
                 >
@@ -55,10 +66,19 @@
                     <span>Utilizadores</span>
                 </a>
 
+                <a
+                    class="nav-link {% if request.resolver_match.url_name == 'configuracoes_admin' %}active{% endif %}"
+                    href="{% url 'configuracoes_admin' %}"
+                >
+                    <span class="nav-icon">◈</span>
+                    <span>Configurações</span>
+                </a>
+
+
             {% elif tipo == 2 %}
 
                 <!-- COLABORADOR -->
-
+                
                 <a
                     class="nav-link {% if request.resolver_match.url_name == 'dashboard_colaborador' %}active{% endif %}"
                     href="{% url 'dashboard_colaborador' %}"
@@ -68,7 +88,7 @@
                     </span>
                     <span>Dashboard</span>
                 </a>
-
+                
                 <a
                     class="nav-link {% if request.resolver_match.url_name == 'encomendas_colaborador' %}active{% endif %}"
                     href="{% url 'encomendas_colaborador' %}"
@@ -79,6 +99,7 @@
                     <span>Encomendas</span>
                 </a>
 
+
             {% elif tipo == 3 %}
 
                 <!-- CLIENTE -->
@@ -87,24 +108,18 @@
                     class="nav-link {% if request.resolver_match.url_name == 'dashboard_cliente' %}active{% endif %}"
                     href="{% url 'dashboard_cliente' %}"
                 >
-                    <span class="nav-icon">
-                        <i class="bi bi-grid-1x2"></i>
-                    </span>
+                    <span class="nav-icon">◉</span>
                     <span>Dashboard</span>
                 </a>
-                
-                <a
-                    class="nav-link {% if request.resolver_match.url_name == 'encomendas_cliente' %}active{% endif %}"
-                    href="{% url 'encomendas_cliente' %}"
-                >
-                    <span class="nav-icon">
-                        <i class="bi bi-clipboard2"></i>
-                    </span>
-                    <span>Encomendas</span>
+
+                <a class="nav-link" href="#">
+                    <span class="nav-icon">◎</span>
+                    <span>O meu perfil</span>
                 </a>
+
             {% endif %}
 
-            <!-- NOTIFICAÇÕES -->
+            <!-- NOTIFICAÇÕES (todos os perfis) -->
 
             <a
                 class="nav-link {% if request.resolver_match.url_name == 'notificacoes' %}active{% endif %}"
@@ -116,9 +131,7 @@
                 <span>Notificações</span>
 
                 {% if request.nao_lidas %}
-                    <span class="badge rounded-pill bg-danger ms-auto">
-                        {{ request.nao_lidas }}
-                    </span>
+                    <span class="badge rounded-pill bg-danger ms-auto">{{ request.nao_lidas }}</span>
                 {% endif %}
             </a>
 
@@ -126,23 +139,28 @@
 
     </nav>
 
+
     <!-- UTILIZADOR AUTENTICADO -->
 
-    <div class="sidebar-user">
+    <div class="admin-user">
 
-        <a href="{% url 'alterar_password' %}" class="sidebar-user-link">
+        <!-- O nome abre a página de perfil -->
+        <a href="{% url 'perfil' %}"
+           class="admin-user-link {% if request.resolver_match.url_name == 'perfil' %}active{% endif %}"
+           title="Ver o meu perfil">
 
-            <div class="sidebar-avatar">
+            <div class="admin-avatar">
                 {{ request.session.utilizador_nome|first|upper }}
             </div>
 
-            <div class="sidebar-user-info">
+            <div class="admin-user-info">
 
-                <div class="sidebar-user-name text-truncate">
+                <div class="admin-user-name text-truncate">
                     {{ request.session.utilizador_nome }}
                 </div>
 
-                <div class="sidebar-user-role">
+                <div class="admin-user-role">
+
                     {% if request.session.tipo_utilizador_id == 1 %}
                         Administrador
                     {% elif request.session.tipo_utilizador_id == 2 %}
@@ -150,6 +168,7 @@
                     {% elif request.session.tipo_utilizador_id == 3 %}
                         Cliente
                     {% endif %}
+
                 </div>
 
             </div>
@@ -159,6 +178,7 @@
         <!-- TERMINAR SESSÃO -->
 
         <form method="post" action="{% url 'logout' %}">
+
             {% csrf_token %}
 
             <button
@@ -167,8 +187,9 @@
                 title="Terminar sessão"
                 aria-label="Terminar sessão"
             >
-                <i class="bi bi-box-arrow-right"></i>
+                →
             </button>
+
         </form>
 
     </div>

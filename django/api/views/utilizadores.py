@@ -1,11 +1,16 @@
+from django.contrib.auth.hashers import check_password
+from django.core.cache import cache
 from django.db import DatabaseError, transaction
 from django.http import Http404
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from api.permissions import ApenasAdministrador
+from api.permissions import AdministradorOuColaborador, ApenasAdministrador
+from api.views.auth import BLOQUEIO_SEGUNDOS, MAX_TENTATIVAS_PASSWORD, MENSAGEM_BLOQUEIO
 from api.basedados import (
+    atualizar_perfil,
+    obter_perfil,
     atualizar_utilizador,
     atualizar_utilizador_admin,
     contar_utilizadores,
@@ -15,6 +20,7 @@ from api.basedados import (
     inserir_utilizador,
     limpar,
     listar_clientes_painel,
+    listar_colaboradores_ativos,
     listar_colaboradores_painel,
     listar_contas_pendentes,
     listar_utilizadores,
@@ -297,3 +303,61 @@ def decidir(request, id):
     return Response({
         'mensagem': 'Conta aprovada.' if aprovar else 'Conta não autorizada.'
     })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def colaboradores_ativos(request):
+    """Colaboradores ativos (sem quem pede), para encaminhar etapas."""
+    return Response({'colaboradores': [
+        c for c in listar_colaboradores_ativos() if c['id'] != request.user.id
+    ]})
+
+
+# ==============================================================
+# O MEU PERFIL (qualquer utilizador, só a sua própria conta)
+# ==============================================================
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def perfil(request):
+    """Os dados da conta de quem faz o pedido."""
+    dados = obter_perfil(request.user.id)
+    if dados is None:
+        return Response({'erro': 'Utilizador não encontrado.'}, status=404)
+    return Response(dados)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def editar_perfil(request):
+    """A própria pessoa altera a sua conta. Pede sempre a palavra-passe atual
+    (protege contra um token roubado), com o mesmo limite de tentativas do
+    "alterar palavra-passe". Administrador e colaborador: email. Cliente:
+    email, NIF, telefone e moradas."""
+    dados = request.data
+    chave = f'password:{request.user.id}'
+
+    if cache.get(chave, 0) >= MAX_TENTATIVAS_PASSWORD:
+        return Response({'erro': MENSAGEM_BLOQUEIO}, status=429)
+
+    utilizador = obter_utilizador(request.user.id)
+    if not check_password(dados.get('password_atual') or '', (utilizador or [None] * 4)[3] or ''):
+        cache.add(chave, 0, BLOQUEIO_SEGUNDOS)
+        cache.incr(chave)
+        return Response({'erro': 'A palavra-passe atual está errada.'}, status=400)
+    cache.delete(chave)
+
+    try:
+        if request.user.tipo_utilizador == 3:
+            atualizar_perfil(
+                request.user.id, dados.get('email'),
+                telefone=dados.get('telefone'), nif=dados.get('nif'),
+                moradas=dados.get('moradas'),
+            )
+        else:
+            atualizar_perfil(request.user.id, dados.get('email'))
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+
+    return Response({'mensagem': 'Dados atualizados com sucesso.'})

@@ -10,13 +10,24 @@ from .views import (
     execucoes_etapa,
     servicos,
 )
+# O ficheiro das notificações tem acentos no nome (api/views/notificações.py).
+from .views import notificações as notificacoes
 
 urlpatterns = [
+    # Notificações (cada utilizador só vê as suas)
+    path('notificacoes/', notificacoes.listar, name='api_notificacoes'),
+    path('notificacoes/contar/', notificacoes.contar, name='api_notificacoes_contar'),
+    path('notificacoes/ler_todas/', notificacoes.ler_todas, name='api_notificacoes_ler_todas'),
+    path('notificacoes/<int:id>/ler/', notificacoes.ler, name='api_notificacao_ler'),
+
     # Utilizadores
     path('utilizadores/', utilizadores.listar, name='api_utilizadores'),
     path('utilizadores/painel/', utilizadores.painel, name='api_utilizadores_painel'),
     path('utilizadores/admin/', utilizadores.criar_admin, name='api_criar_utilizador_admin'),
     path('utilizadores/pendentes/', utilizadores.pendentes, name='api_contas_pendentes'),
+    path('colaboradores/ativos/', utilizadores.colaboradores_ativos, name='api_colaboradores_ativos'),
+    path('perfil/', utilizadores.perfil, name='api_perfil'),
+    path('perfil/editar/', utilizadores.editar_perfil, name='api_editar_perfil'),
     path('utilizadores/<int:id>/decidir/', utilizadores.decidir, name='api_decidir_conta'),
     path('utilizadores/<int:id>/detalhe/', utilizadores.detalhe_admin, name='api_detalhe_utilizador_admin'),
     path('utilizadores/<int:id>/editar/', utilizadores.editar_admin, name='api_editar_utilizador_admin'),
@@ -54,7 +65,12 @@ urlpatterns = [
 
     # Pedido de Trabalho
     path('trabalhos/', pedidos_trabalhos.listar, name='api_trabalhos'),
+    path('trabalhos/painel/', pedidos_trabalhos.painel, name='api_trabalhos_painel'),
     path('trabalhos/<int:id>/', pedidos_trabalhos.obter, name='api_obter_trabalho'),
+    path('trabalhos/<int:id>/detalhe/', pedidos_trabalhos.detalhe, name='api_trabalho_detalhe'),
+    path('trabalhos/<int:id>/notas/criar/', pedidos_trabalhos.criar_nota, name='api_trabalho_criar_nota'),
+    path('trabalhos/<int:id>/ficheiros/enviar/', pedidos_trabalhos.enviar_ficheiro, name='api_trabalho_enviar_ficheiro'),
+    path('ficheiros/<int:id>/descarregar/', pedidos_trabalhos.descarregar_ficheiro, name='api_descarregar_ficheiro'),
     path('trabalhos/<int:id>/assumir/', pedidos_trabalhos.assumir, name='api_assumir_etapa'),
     path('encomendas/<int:id>/autorizar/', encomendas.autorizar, name='api_autorizar_encomenda'),
     path('trabalhos/<int:id>/espera/', pedidos_trabalhos.espera, name='api_trabalho_espera'),

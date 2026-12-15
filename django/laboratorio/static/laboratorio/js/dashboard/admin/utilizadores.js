@@ -126,3 +126,15 @@ document.addEventListener('DOMContentLoaded', function () {
         new bootstrap.Modal(modalElemento).show();
     }
 });
+
+// Modais "Criar cliente" e "Criar colaborador": depois de um erro, a página
+// volta com o modal marcado (data-abrir="1") para mostrar o erro e o que se escreveu.
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof bootstrap === 'undefined') return;
+    ['modalCriarCliente', 'modalCriarColaborador'].forEach(function (id) {
+        const modalElemento = document.getElementById(id);
+        if (modalElemento && modalElemento.dataset.abrir === '1') {
+            new bootstrap.Modal(modalElemento).show();
+        }
+    });
+});

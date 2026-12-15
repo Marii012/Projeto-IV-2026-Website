@@ -23,10 +23,14 @@ urlpatterns = [
     path('dashboard/admin/configuracoes/', views.configuracoes_admin, name='configuracoes_admin'),
 
     path('dashboard/encomendas/<int:id>/', views.encomenda_detalhe, name='encomenda_detalhe'),
+    path('dashboard/trabalhos/<int:id>/', views.trabalho_detalhe, name='trabalho_detalhe'),
+    path('dashboard/trabalhos/<int:id_trabalho>/ficheiros/<int:id_ficheiro>/', views.descarregar_ficheiro, name='descarregar_ficheiro'),
+    path('dashboard/trabalhos/<int:id_trabalho>/ficheiros/<int:id_ficheiro>/ver/', views.ver_ficheiro, name='ver_ficheiro'),
 
     path('dashboard/notificacoes/', views.notificacoes, name='notificacoes'),
     path('dashboard/notificacoes/ler_todas/', views.notificacoes_ler_todas, name='notificacoes_ler_todas'),
     path('dashboard/notificacoes/<int:id>/ler/', views.notificacao_ler, name='notificacao_ler'),
 
+    path('dashboard/perfil/', views.perfil, name='perfil'),
     path('conta/palavra-passe/', views.alterar_password, name='alterar_password'),
 ]

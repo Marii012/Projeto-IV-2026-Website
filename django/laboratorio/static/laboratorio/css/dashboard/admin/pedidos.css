@@ -9,19 +9,6 @@
     font-family: 'Outfit', sans-serif;
 }
 
-/* Mensagens */
-.ped-mensagens { margin-bottom: 18px; }
-
-.ped-mensagem {
-    padding: 11px 16px;
-    margin-bottom: 8px;
-    border: 1px solid;
-    font-size: 0.88rem;
-}
-
-.ped-mensagem.success { color: #1F6B4A; background: #EAF7F0; border-color: #B9E2CB; }
-.ped-mensagem.error   { color: #8A2B1F; background: #FBEDEA; border-color: #E7C2BA; }
-
 /* Separadores */
 .ped-tabs {
     display: flex;
