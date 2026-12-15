@@ -1,243 +1,159 @@
+
 {% extends 'laboratorio/dashboard/base_dashboard.html' %}
 {% load static %}
 
 {% block title %}Dashboard | Administrador{% endblock %}
 
 {% block extra_css %}
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/admin.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/admin.css' %}">
 {% endblock %}
 
 {% block content %}
 
-<div class="adm-painel">
+<header>
+    <h1 class="admin-heading">
+        Olá, {{ request.session.utilizador_nome }}
+    </h1>
+    <p class="admin-subtitle">
+        Bem-vindo ao painel de administração.
+    </p>
+</header>
 
-    <header>
-        <h1 class="adm-ola">Olá, {{ request.session.utilizador_nome|default:request.nome_utilizador }}</h1>
-    </header>
 
-    <!-- Totais (clicar filtra a lista) -->
-    <section class="adm-totais" aria-label="Resumo dos trabalhos">
-        {% for total in totais %}
-            <div class="adm-total {{ total.chave }}">
-                <span class="adm-total-icone" aria-hidden="true">
-                    {% if total.chave == 'disponivel' %}<i class="bi bi-clock"></i>
-                    {% elif total.chave == 'em_curso' %}<i class="bi bi-gear"></i>
-                    {% elif total.chave == 'em_espera' %}<i class="bi bi-pause-circle"></i>
-                    {% else %}<i class="bi bi-check-circle"></i>{% endif %}
-                </span>
-                <span class="adm-total-info">
-                    <span class="adm-total-rotulo">{{ total.rotulo }}</span>
-                    <strong class="adm-total-valor">{{ total.valor }}</strong>
-                </span>
+<!-- ESTATÍSTICAS -->
+
+<section class="row g-3 mb-4" aria-label="Resumo do laboratório">
+
+    <div class="col-6 col-xl-3">
+        <article class="admin-stat">
+
+            <div class="admin-stat-icon">◎</div>
+
+            <div>
+                <p class="admin-stat-label">
+                    Utilizadores registados
+                </p>
+
+                <p class="admin-stat-value">
+                    {{ total_utilizadores|default:0 }}
+                </p>
             </div>
-        {% endfor %}
-    </section>
 
-    <div class="adm-grelha">
+        </article>
+    </div>
 
-        <!-- Trabalhos -->
-        <section class="adm-trabalhos" aria-labelledby="tituloTrabalhos">
-            <h2 class="adm-titulo" id="tituloTrabalhos">
-                Trabalhos disponíveis
-            </h2>
 
-            <form method="get" class="adm-filtros" id="filtrosPainel">
-                <div class="adm-select">
-                    <select name="tipo" aria-label="Filtrar por tipo">
-                        <option value="">Todos os tipos</option>
-                        {% for tipo in tipos %}
-                            <option value="{{ tipo }}" {% if filtros.tipo == tipo %}selected{% endif %}>{{ tipo }}</option>
-                        {% endfor %}
-                    </select>
-                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                </div>
-                <div class="adm-select">
-                    <select name="prioridade" aria-label="Filtrar por prioridade">
-                        <option value="">Todas as prioridades</option>
-                        {% for prioridade in prioridades %}
-                            <option value="{{ prioridade }}" {% if filtros.prioridade == prioridade %}selected{% endif %}>{{ prioridade }}</option>
-                        {% endfor %}
-                    </select>
-                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                </div>
-                <div class="adm-select">
-                    <select name="estado" aria-label="Filtrar por estado">
-                        <option value="">Todos os estados</option>
-                        {% for estado in estados %}
-                            <option value="{{ estado }}" {% if filtros.estado == estado %}selected{% endif %}>{{ estado }}</option>
-                        {% endfor %}
-                    </select>
-                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                </div>
-                <input type="search" name="q" maxlength="100" value="{{ filtros.q }}" class="adm-pesquisa"
-                       placeholder="Pesquisar por trabalho, clínica ou médico..." aria-label="Pesquisar">
-            </form>
+    <div class="col-6 col-xl-3">
+        <article class="admin-stat">
 
-            {% for trabalho in trabalhos %}
-                <article class="adm-cartao">
-                    <!-- Trabalho -->
-                    <div class="adm-cartao-trabalho">
-                        <span class="adm-cartao-icone" aria-hidden="true">{% include 'laboratorio/components/icone_dente.svg' %}</span>
-                        <div class="adm-cartao-dados">
-                            <div class="adm-cartao-topo">
-                                <a href="{{ trabalho.url }}" class="adm-ref">{{ trabalho.referencia }}</a>
-                                {% if trabalho.estado %}<span class="adm-estado {{ trabalho.classe_estado }}">{{ trabalho.estado }}</span>{% endif %}
-                            </div>
-                            <p class="adm-descricao">{{ trabalho.descricao|default:"—" }}</p>
-                            <p class="adm-meta"><i class="bi bi-building" aria-hidden="true"></i>{{ trabalho.cliente }}</p>
-                            {% if trabalho.paciente or trabalho.medico %}
-                                <p class="adm-meta"><i class="bi bi-person" aria-hidden="true"></i>
-                                    {{ trabalho.paciente|default:"—" }}{% if trabalho.medico %}<span class="adm-ponto" aria-hidden="true">·</span>{{ trabalho.medico }}{% endif %}
-                                </p>
-                            {% endif %}
-                        </div>
-                    </div>
+            <div class="admin-stat-icon">✧</div>
 
-                    <!-- Etapa -->
-                    <div class="adm-cartao-etapa">
-                        <span class="adm-situacao {{ trabalho.situacao }}">{{ trabalho.rotulo_situacao|upper }}</span>
-                        {% if trabalho.etapa %}
-                            <div class="adm-etapa">
-                                <span class="adm-etapa-numero">{{ trabalho.etapa.numero }}</span>
-                                <strong>{{ trabalho.etapa.designacao }}</strong>
-                            </div>
-                            {% if trabalho.etapas|length > 1 %}
-                                <p class="adm-com-quem">+ {{ trabalho.etapas|length|add:"-1" }} etapa{{ trabalho.etapas|length|add:"-1"|pluralize }} também disponíve{{ trabalho.etapas|length|add:"-1"|pluralize:"l,is" }}</p>
-                            {% endif %}
-                        {% endif %}
-                    </div>
+            <div>
+                <p class="admin-stat-label">
+                    Acessos de equipa
+                </p>
 
-                    <!-- Prazo, prioridade e ação -->
-                    <div class="adm-cartao-acao">
-                        <dl class="adm-info">
-                            <div>
-                                <dt><i class="bi bi-calendar-event" aria-hidden="true"></i>Prazo</dt>
-                                <dd class="{% if 'Atrasado' in trabalho.prazo %}atrasado{% endif %}">{{ trabalho.prazo }}</dd>
-                            </div>
-                            <div>
-                                <dt><i class="bi bi-star" aria-hidden="true"></i>Prioridade</dt>
-                                <dd>{% if trabalho.prioridade %}<span class="adm-prioridade {{ trabalho.classe_prioridade }}">{{ trabalho.prioridade }}</span>{% else %}—{% endif %}</dd>
-                            </div>
-                        </dl>
-                        <button type="button" class="adm-btn" data-bs-toggle="modal" data-bs-target="#modalAssumirPainel"
-                                data-url="{{ trabalho.url }}" data-ref="{{ trabalho.referencia }}" data-etapas="{{ trabalho.etapas_json }}">
-                            ASSUMIR ETAPA
-                        </button>
-                    </div>
-                </article>
-            {% empty %}
-                <div class="adm-vazio">
-                    <i class="bi bi-inbox" aria-hidden="true"></i>
-                    {% if filtros.tipo or filtros.prioridade or filtros.estado or filtros.q %}
-                        <h3>Nenhum trabalho com estes filtros</h3>
-                        <p><a href="?">Limpar filtros</a></p>
-                    {% else %}
-                        <h3>Não há trabalhos por atribuir</h3>
-                        <p>Aqui aparecem os trabalhos com etapa disponível que ninguém assumiu.</p>
-                    {% endif %}
-                </div>
-            {% endfor %}
+                <p class="admin-stat-value">
+                    {{ total_administradores|default:0 }}
+                </p>
+            </div>
 
-            {% if paginacao.total %}
-                <footer class="adm-rodape">
-                    <span>A mostrar {{ paginacao.de }}–{{ paginacao.ate }} de {{ paginacao.total }} trabalho{{ paginacao.total|pluralize }}</span>
-                    {% if paginacao.paginas %}
-                        <nav class="adm-paginas" aria-label="Páginas de trabalhos">
-                            {% if paginacao.anterior_url %}<a href="{{ paginacao.anterior_url }}" aria-label="Página anterior">‹</a>{% else %}<span class="desativado">‹</span>{% endif %}
-                            {% for pagina in paginacao.paginas %}
-                                {% if pagina.atual %}<span class="atual" aria-current="page">{{ pagina.numero }}</span>{% else %}<a href="{{ pagina.url }}">{{ pagina.numero }}</a>{% endif %}
-                            {% endfor %}
-                            {% if paginacao.seguinte_url %}<a href="{{ paginacao.seguinte_url }}" aria-label="Página seguinte">›</a>{% else %}<span class="desativado">›</span>{% endif %}
-                        </nav>
-                    {% endif %}
-                </footer>
-            {% endif %}
+        </article>
+    </div>
+
+</section>
+
+
+<!-- PAINÉIS -->
+
+<div class="row g-4">
+
+    <!-- PAINEL PRINCIPAL -->
+
+    <div class="col-lg-8">
+
+        <section class="admin-panel">
+
+            <div class="admin-panel-head">
+
+                <h2 class="admin-panel-title">
+                    Bem-vindo ao painel
+                </h2>
+
+                <p class="admin-panel-note">
+                    Gestão do Laboratório Catarina Domingos
+                </p>
+
+            </div>
+
+            <div class="admin-empty">
+                Selecione uma opção no menu lateral para começar.
+            </div>
+
         </section>
 
-        <!-- Pedidos que aguardam decisão -->
-        <aside class="adm-pedidos" aria-labelledby="tituloPedidos">
-            <header class="adm-pedidos-topo">
-                <div>
-                    <h2 class="adm-titulo" id="tituloPedidos">Pedidos</h2>
-                    <p>Aguardam decisão</p>
-                </div>
-                <span class="adm-pedidos-total">{{ total_pedidos }}</span>
-            </header>
-            {% for pedido in pedidos %}
-                <a href="{{ pedido.url }}" class="adm-pedido">
-                    <span class="adm-pedido-linha">
-                        <span class="adm-pedido-ref">{{ pedido.referencia }}</span>
-                        <span class="adm-pedido-etiqueta">PENDENTE</span>
+    </div>
+
+
+    <!-- ACESSO RÁPIDO -->
+
+    <div class="col-lg-4">
+
+        <aside class="admin-panel">
+
+            <div class="admin-panel-head">
+
+                <h2 class="admin-panel-title">
+                    Acesso rápido
+                </h2>
+
+                <p class="admin-panel-note">
+                    Gestão do laboratório
+                </p>
+
+            </div>
+
+
+            <div class="admin-quick-list">
+
+                <a class="admin-quick-link"
+                   href="{% url 'utilizadores_admin' %}">
+
+                    <span class="admin-quick-icon">◎</span>
+
+                    <span>
+                        <strong>Gerir utilizadores</strong>
+                        <small>Contas e permissões de acesso</small>
                     </span>
-                    <strong>{{ pedido.titulo }}</strong>
-                    <small>{{ pedido.subtitulo }}</small>
+
                 </a>
-            {% empty %}
-                <p class="adm-pedidos-vazio">Não há pedidos à espera de decisão.</p>
-            {% endfor %}
-            <a href="{% url 'pedidos_admin' %}" class="adm-pedidos-todos">VER TODOS OS PEDIDOS <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+
+
+                <a class="admin-quick-link"
+                   href="/admin/">
+
+                    <span class="admin-quick-icon">⌘</span>
+
+                    <span>
+                        <strong>Administração Django</strong>
+                        <small>Área técnica do sistema</small>
+                    </span>
+
+                </a>
+
+            </div>
+
         </aside>
+
     </div>
-</div>
 
-<!-- Assumir etapa (ou encaminhar para um colaborador) -->
-<div class="modal fade" id="modalAssumirPainel" tabindex="-1" aria-labelledby="tituloAssumirPainel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form method="POST" class="modal-content adm-modal">
-            {% csrf_token %}
-            <input type="hidden" name="acao" value="assumir">
-            <input type="hidden" name="voltar" value="painel">
-            <div class="modal-header">
-                <div>
-                    <p class="adm-modal-kicker"></p>
-                    <h5 class="modal-title" id="tituloAssumirPainel">Assumir etapa</h5>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
-            </div>
-            <div class="modal-body">
-                <fieldset class="adm-campo">
-                    <legend class="adm-campo-titulo">QUEM FICA COM A ETAPA</legend>
-                    <div class="adm-opcoes">
-                        <label class="adm-opcao">
-                            <input type="radio" name="destino" value="eu" checked>
-                            <span>ASSUMIR EU</span>
-                        </label>
-                        <label class="adm-opcao">
-                            <input type="radio" name="destino" value="colaborador" {% if not colaboradores %}disabled{% endif %}>
-                            <span>ENCAMINHAR PARA COLABORADOR</span>
-                        </label>
-                    </div>
-                    {% if not colaboradores %}<p class="adm-ajuda">Não há colaboradores ativos para encaminhar.</p>{% endif %}
-                </fieldset>
-
-                <label class="adm-campo adm-campo-colaborador" hidden>
-                    <span class="adm-campo-titulo">COLABORADOR</span>
-                    <select name="id_colaborador" required disabled>
-                        <option value="">Selecionar colaborador...</option>
-                        {% for colaborador in colaboradores %}
-                            <option value="{{ colaborador.id }}">{{ colaborador.nome }}</option>
-                        {% endfor %}
-                    </select>
-                </label>
-
-                <label class="adm-campo">
-                    <span class="adm-campo-titulo">ETAPA</span>
-                    <select name="id_etapa" required></select>
-                </label>
-                <p class="adm-ajuda adm-ajuda-destino">A etapa fica atribuída a ti.</p>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="adm-btn-cancelar" data-bs-dismiss="modal">CANCELAR</button>
-                <button type="submit" class="adm-btn-confirmar">ASSUMIR ETAPA</button>
-            </div>
-        </form>
-    </div>
 </div>
 
 
-{% endblock %}
+<!-- RODAPÉ -->
 
-{% block extra_js %}
-<script src="{% static 'laboratorio/js/dashboard/admin/dashboard_admin.js' %}?v=1"></script>
+<p class="admin-footer-note mt-4">
+    Laboratório Catarina Domingos · Painel de gestão
+</p>
+
 {% endblock %}

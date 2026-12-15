@@ -4,8 +4,6 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.basedados import (
-    reabrir_trabalhos_da_solicitacao,
-    notificar_nova_solicitacao,
     listar_solicitacoes,
     obter_solicitacao,
     listar_solicitacoes_cliente,
@@ -15,7 +13,6 @@ from api.basedados import (
     listar_pedidos_solicitacoes,
     listar_trabalhos_da_encomenda,
     obter_encomenda_detalhe,
-    obter_fase_encomenda,
     obter_id_cliente_por_utilizador,
     opcoes_solicitacao,
     solicitacao_pendente,
@@ -117,17 +114,6 @@ def criar(request):
     ):
         return Response({'erro': 'Encomenda não encontrada.'}, status=404)
 
-    # Reabertura: só quando a encomenda já está concluída (fase Entrega).
-    tipos = opcoes_solicitacao()
-    if (
-        'reabertura' in tipos
-        and request.data.get('id_tipo_solicitacao') == tipos['reabertura']['id_tipo']
-        and obter_fase_encomenda(id_encomenda) != 'entrega'
-    ):
-        return Response({
-            'erro': 'Só é possível pedir a reabertura de uma encomenda concluída (fase Entrega).'
-        }, status=400)
-
     trabalhos = request.data.get('trabalhos', [])
     ids_da_encomenda = {t['id'] for t in listar_trabalhos_da_encomenda(id_encomenda)}
     if not isinstance(trabalhos, list) or not all(
@@ -143,14 +129,6 @@ def criar(request):
             request.data.get('id_motivo'),
             request.data.get('descricao'),
             request.data.get('trabalhos', [])
-        )
-
-        # Os administradores recebem uma notificação do novo pedido.
-        notificar_nova_solicitacao(
-            id_solicitacao, id_encomenda, request.user.id,
-            request.data.get('id_tipo_solicitacao'),
-            request.data.get('id_motivo'),
-            request.data.get('descricao'),
         )
 
         return Response({
@@ -174,15 +152,11 @@ def decidir(request, id):
         )
 
     try:
-        with transaction.atomic():
-            resultado = decidir_solicitacao(
-                id,
-                request.user.id,
-                request.data.get('aprovar')
-            )
-            # Reabertura autorizada: os trabalhos voltam ao início.
-            if request.data.get('aprovar') is True:
-                reabrir_trabalhos_da_solicitacao(id)
+        resultado = decidir_solicitacao(
+            id,
+            request.user.id,
+            request.data.get('aprovar')
+        )
 
         return Response({
             'mensagem': 'Solicitação decidida com sucesso.',
@@ -222,21 +196,12 @@ def decidir_painel(request, id):
     try:
         with transaction.atomic():
             decidir_solicitacao(id, request.user.id, aprovar)
-            # Reabertura autorizada: os trabalhos voltam ao início.
-            reabertos = reabrir_trabalhos_da_solicitacao(id) if aprovar else []
     except DatabaseError as erro:
         return Response({'erro': str(erro).split('\n')[0]}, status=400)
-    except ValueError as erro:
-        return Response({'erro': str(erro)}, status=400)
 
-    if reabertos:
-        n = len(reabertos)
-        mensagem = (f'Reabertura autorizada: {n} '
-                    f"{'trabalho voltou' if n == 1 else 'trabalhos voltaram'} ao início.")
-    else:
-        mensagem = 'Pedido autorizado.' if aprovar else 'Pedido não autorizado.'
-
-    return Response({'mensagem': mensagem})
+    return Response({
+        'mensagem': 'Pedido autorizado.' if aprovar else 'Pedido não autorizado.'
+    })
 
 
 

@@ -8,6 +8,19 @@
     font-family: 'Outfit', sans-serif;
 }
 
+/* Mensagens */
+.cfg-mensagens { margin-bottom: 18px; }
+
+.cfg-mensagem {
+    padding: 11px 16px;
+    margin-bottom: 8px;
+    border: 1px solid;
+    font-size: 0.88rem;
+}
+
+.cfg-mensagem.success { color: #1F6B4A; background: #EAF7F0; border-color: #B9E2CB; }
+.cfg-mensagem.error   { color: #8A2B1F; background: #FBEDEA; border-color: #E7C2BA; }
+
 /* Barra superior */
 .cfg-topbar {
     display: flex;
