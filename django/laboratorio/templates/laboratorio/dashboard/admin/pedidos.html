@@ -12,16 +12,6 @@
 
 <div class="ped-page">
 
-    <!-- Mensagens (sucesso ou erro devolvido pela API) -->
-    {% if messages %}
-        <div class="ped-mensagens">
-            {% for message in messages %}
-                <div class="ped-mensagem {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
-                    {{ message }}
-                </div>
-            {% endfor %}
-        </div>
-    {% endif %}
 
     <!-- Separadores -->
     <nav class="ped-tabs" aria-label="Tipos de pedido">
@@ -38,14 +28,17 @@
     <form method="GET" class="ped-filtros">
         <input type="hidden" name="separador" value="{{ separador }}">
 
-        <input type="search"
-               name="pesquisa"
-               class="ped-search"
-               placeholder="Pesquisar por referência, cliente ou descrição..."
-               autocomplete="off"
-               value="{{ pesquisa }}">
+        <div class="ped-search-box">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search"
+                   name="pesquisa"
+                   class="ped-search"
+                   placeholder="Pesquisar por referência, cliente ou descrição..."
+                   autocomplete="off"
+                   value="{{ pesquisa }}">
+        </div>
 
-        <select name="situacao" class="ped-situacao" aria-label="Filtrar por situação" onchange="this.form.submit()">
+        <select name="situacao" class="ped-situacao" aria-label="Filtrar por situação">
             {% for chave, nome in situacoes %}
                 <option value="{{ chave }}" {% if chave == situacao %}selected{% endif %}>{{ nome }}</option>
             {% endfor %}
@@ -142,42 +135,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
-/* "Não autorizar" pede confirmação; depois de enviar, os botões ficam desativados. */
-(function () {
-    'use strict';
-    var modalEl = document.getElementById('modalConfirmarPedido');
-    var modal = window.bootstrap ? new bootstrap.Modal(modalEl) : null;
-    var pendente = null;
-
-    function bloquear(form) {
-        form.closest('.ped-acoes').querySelectorAll('button').forEach(function (b) { b.disabled = true; });
-    }
-
-    document.querySelectorAll('.ped-acoes form').forEach(function (form) {
-        form.addEventListener('submit', function (e) {
-            if (form.dataset.confirmar && form.dataset.confirmado !== '1') {
-                e.preventDefault();
-                if (!modal) {
-                    if (window.confirm(form.dataset.confirmar)) { form.dataset.confirmado = '1'; bloquear(form); form.submit(); }
-                    return;
-                }
-                pendente = form;
-                document.getElementById('textoConfirmarPedido').textContent = form.dataset.confirmar;
-                modal.show();
-                return;
-            }
-            bloquear(form);
-        });
-    });
-
-    document.getElementById('botaoConfirmarPedido').addEventListener('click', function () {
-        if (!pendente) return;
-        this.disabled = true;
-        pendente.dataset.confirmado = '1';
-        bloquear(pendente);
-        pendente.submit();
-    });
-})();
-</script>
+<script src="{% static 'laboratorio/js/dashboard/admin/pedidos.js' %}?v=1"></script>
 {% endblock %}

@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/encomenda_detalhe.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/encomenda_detalhe.css' %}?v=5">
 {% endblock %}
 
 {% block content %}
@@ -46,10 +46,10 @@
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end det-menu">
                     {% if opcoes_pedido.reabertura %}
-                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalPedidoReabertura">Pedido de reabertura</button></li>
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalPedidoReabertura"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Pedido de reabertura</button></li>
                     {% endif %}
                     {% if opcoes_pedido.cancelamento %}
-                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalPedidoCancelamento">Pedido de cancelamento</button></li>
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalPedidoCancelamento"><i class="bi bi-x-circle" aria-hidden="true"></i>Pedido de cancelamento</button></li>
                     {% endif %}
                 </ul>
             </div>

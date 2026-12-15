@@ -61,7 +61,9 @@
     <div class="encomendas-lista">
     
         {% for encomenda in encomendas %}
-        <article class="encomenda-card">
+        <a class="encomenda-card"
+           href="{% url 'encomenda_detalhe' encomenda.id %}"
+           aria-label="Ver detalhes da encomenda {{ encomenda.referencia }}">
     
             <div class="encomenda-info">
     
@@ -99,7 +101,7 @@
                 <i class="bi bi-box-seam"></i>
             </div>
     
-        </article>
+        </a>
         {% endfor %}
     
         <!-- Mensagem sem encomendas -->

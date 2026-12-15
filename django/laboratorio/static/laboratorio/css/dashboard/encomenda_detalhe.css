@@ -73,7 +73,37 @@
 }
 
 .det-mais svg { width: 4px; height: 18px; fill: #5C5248; }
-.det-menu { border-radius: 0; font-size: 0.9rem; }
+.det-menu {
+    width: 235px;
+    padding: 6px;
+    border: 1px solid #EAE4D3;
+    border-radius: 0;
+    background-color: #FFFFFF;
+    box-shadow: 0 8px 24px rgba(35, 29, 15, 0.12);
+}
+
+.det-menu .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 12px 13px;
+    color: #34312B;
+    font-family: 'Outfit', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.det-menu .dropdown-item i {
+    color: #B39034;
+    font-size: 15px;
+}
+
+.det-menu .dropdown-item:hover,
+.det-menu .dropdown-item:focus {
+    background-color: #F8F5EC;
+    color: #A48624;
+}
 
 /* Cartões cliente / médico / paciente */
 .det-cartoes {
@@ -319,6 +349,13 @@
 .det-vazio { padding: 40px; color: #8C8175; text-align: center; background: #FFFFFF; border: 1px solid #EDE7DA; }
 
 /* Modal */
+.modal-backdrop.show {
+    background-color: rgba(0, 0, 0, 0.55);
+    opacity: 1;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
 .det-modal { font-family: 'Outfit', sans-serif; border-radius: 0; }
 .det-modal .modal-footer { border-top: 0; gap: 8px; }
 .det-modal .modal-footer > * { margin: 0; }

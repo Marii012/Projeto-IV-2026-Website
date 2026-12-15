@@ -271,12 +271,19 @@
     background: #FFFFFF;
     border: 1px solid #EAE4D7;
     border-radius: 12px;
+    color: inherit;
+    text-decoration: none;
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .encomenda-card:hover {
     border-color: #C0A02E;
     box-shadow: 0 4px 14px rgba(27, 27, 27, 0.05);
+}
+
+.encomenda-card:focus-visible {
+    outline: 2px solid #B28D38;
+    outline-offset: 3px;
 }
 
 .encomenda-info {

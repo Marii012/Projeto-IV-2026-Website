@@ -28,33 +28,58 @@
         {% with tipo=request.session.tipo_utilizador_id %}
 
             {% if tipo == 1 %}
+            <!-- ADMINISTRADOR -->
 
-                <!-- ADMINISTRADOR -->
-
-                <a
-                    class="nav-link {% if request.resolver_match.url_name == 'dashboard_admin' %}active{% endif %}"
-                    href="{% url 'dashboard_admin' %}"
-                >
-                    <span class="nav-icon">◉</span>
-                    <span>Dashboard</span>
-                </a>
-
-                <a
-                    class="nav-link {% if request.resolver_match.url_name == 'encomendas_admin' %}active{% endif %}"
-                    href="{% url 'encomendas_admin' %}"
-                >
-                    <span class="nav-icon">▤</span>
-                    <span>Encomendas</span>
-                </a>
-
-                <a
-                    class="nav-link {% if request.resolver_match.url_name == 'utilizadores_admin' %}active{% endif %}"
-                    href="{% url 'utilizadores_admin' %}"
-                >
-                    <span class="nav-icon">◎</span>
-                    <span>Utilizadores</span>
-                </a>
-
+            <a
+                class="nav-link {% if request.resolver_match.url_name == 'dashboard_admin' %}active{% endif %}"
+                href="{% url 'dashboard_admin' %}"
+            >
+                <span class="nav-icon">
+                    <i class="bi bi-grid-1x2"></i>
+                </span>
+                <span>Dashboard</span>
+            </a>
+            
+            <a
+                class="nav-link {% if request.resolver_match.url_name == 'encomendas_admin' %}active{% endif %}"
+                href="{% url 'encomendas_admin' %}"
+            >
+                <span class="nav-icon">
+                    <i class="bi bi-clipboard2"></i>
+                </span>
+                <span>Encomendas</span>
+            </a>
+            
+            <a
+                class="nav-link {% if request.resolver_match.url_name == 'utilizadores_admin' %}active{% endif %}"
+                href="{% url 'utilizadores_admin' %}"
+            >
+                <span class="nav-icon">
+                    <i class="bi bi-people"></i>
+                </span>
+                <span>Utilizadores</span>
+            </a>
+            
+            <a
+                class="nav-link {% if request.resolver_match.url_name == 'pedidos_admin' %}active{% endif %}"
+                href="{% url 'pedidos_admin' %}"
+            >
+                <span class="nav-icon">
+                    <i class="bi bi-clipboard-check"></i>
+                </span>
+                <span>Pedidos</span>
+            </a>
+            
+            <a
+                class="nav-link {% if request.resolver_match.url_name == 'configuracoes_admin' %}active{% endif %}"
+                href="{% url 'configuracoes_admin' %}"
+            >
+                <span class="nav-icon">
+                    <i class="bi bi-gear"></i>
+                </span>
+                <span>Configurações</span>
+            </a>
+            
             {% elif tipo == 2 %}
 
                 <!-- COLABORADOR -->

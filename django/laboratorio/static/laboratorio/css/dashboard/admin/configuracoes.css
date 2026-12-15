@@ -8,19 +8,6 @@
     font-family: 'Outfit', sans-serif;
 }
 
-/* Mensagens */
-.cfg-mensagens { margin-bottom: 18px; }
-
-.cfg-mensagem {
-    padding: 11px 16px;
-    margin-bottom: 8px;
-    border: 1px solid;
-    font-size: 0.88rem;
-}
-
-.cfg-mensagem.success { color: #1F6B4A; background: #EAF7F0; border-color: #B9E2CB; }
-.cfg-mensagem.error   { color: #8A2B1F; background: #FBEDEA; border-color: #E7C2BA; }
-
 /* Barra superior */
 .cfg-topbar {
     display: flex;
@@ -409,15 +396,56 @@
     font-weight: 400;
 }
 
-.cfg-campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
-.cfg-campo span { color: #5C5248; font-size: 0.8rem; letter-spacing: 0.04em; }
-.cfg-modal textarea { height: auto; padding: 12px 15px; resize: vertical; }
+.cfg-campo { 
+    display: flex; 
+    flex-direction: column; 
+    gap: 6px; 
+    margin-bottom: 16px; 
+}
 
-.cfg-check { display: flex; align-items: center; gap: 10px; font-size: 0.88rem; color: #5C5248; }
-.cfg-check input { width: 17px; height: 17px; accent-color: #C9A84C; }
+.cfg-campo  textarea{ 
+    min-height: 50px;
+    max-height: 250px;
+    min-width: 300px;
+    max-width: 100%;
+    resize: vertical;
+    overflow-y: auto;
+}
 
-.cfg-nota { margin: 0; color: #8C8175; font-size: 0.82rem; }
-.cfg-confirmar-texto { margin: 0; }
+.cfg-campo span { 
+    color: #5C5248; 
+    font-size: 0.8rem; 
+    letter-spacing: 0.04em; 
+}
+.cfg-modal textarea { 
+    height: auto; 
+    padding: 12px 15px; 
+    resize: vertical; 
+}
+
+.cfg-check { 
+    display: flex; 
+    align-items: center; 
+    gap: 10px; 
+    font-size: 0.88rem; 
+    color: #5C5248; 
+}
+
+.cfg-check input { 
+    width: 17px; 
+    height: 17px; 
+    accent-color: #C9A84C; 
+}
+
+.cfg-nota { 
+    margin: 0; 
+    color: #8C8175; 
+    font-size: 0.82rem; 
+}
+
+.cfg-confirmar-texto { 
+    margin: 0; 
+}
 
 /* Ecrãs pequenos */
 @media (max-width: 900px) {
