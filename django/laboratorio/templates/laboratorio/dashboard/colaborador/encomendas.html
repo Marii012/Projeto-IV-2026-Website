@@ -15,12 +15,14 @@
 
         <div class="encomendas-tabs">
             <a href="#" class="encomendas-tab active" data-tab="encomendas">
-                Encomendas (0)
+                Encomendas ({{ encomendas|length }})
             </a>
         
-            <a href="#" class="encomendas-tab" data-tab="trabalhos">
-                Meus trabalhos (0)
-            </a>
+            {% if request.session.tipo_utilizador_id == 2 %}
+                <a href="#" class="encomendas-tab" data-tab="trabalhos">
+                    Meus trabalhos (0)
+                </a>
+            {% endif %}
         </div>
 
         <button type="button"
