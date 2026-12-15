@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/utilizadores.css' %}">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/utilizadores.css' %}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -33,7 +33,7 @@
         <div class="dropdown">
 
             <button
-                class="users-create-btn dropdown-toggle"
+                class="users-create-btn"
                 type="button"
                 id="createUserDropdown"
                 data-bs-toggle="dropdown"

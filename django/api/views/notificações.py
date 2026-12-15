@@ -6,6 +6,7 @@ from api.basedados import (
     REFERENCIA_PEDIDO,
     TIPO_ADMINISTRADOR,
     pedidos_das_notificacoes,
+    sincronizar_notificacoes_pedidos,
     contar_notificacoes_nao_lidas,
     listar_notificacoes_utilizador,
     marcar_notificacao_lida,
@@ -21,6 +22,10 @@ from api.basedados import (
 def listar(request):
     """Query opcional: ?filtro=nao_lidas"""
     apenas_nao_lidas = request.query_params.get('filtro') == 'nao_lidas'
+
+    # Administrador: primeiro garante as notificações dos pedidos pendentes.
+    if request.user.tipo_utilizador == TIPO_ADMINISTRADOR:
+        sincronizar_notificacoes_pedidos()
 
     linhas = listar_notificacoes_utilizador(request.user.id, apenas_nao_lidas)
 

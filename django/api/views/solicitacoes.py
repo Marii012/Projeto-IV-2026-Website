@@ -4,6 +4,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.basedados import (
+    reabrir_trabalhos_da_solicitacao,
     notificar_nova_solicitacao,
     listar_solicitacoes,
     obter_solicitacao,
@@ -173,11 +174,15 @@ def decidir(request, id):
         )
 
     try:
-        resultado = decidir_solicitacao(
-            id,
-            request.user.id,
-            request.data.get('aprovar')
-        )
+        with transaction.atomic():
+            resultado = decidir_solicitacao(
+                id,
+                request.user.id,
+                request.data.get('aprovar')
+            )
+            # Reabertura autorizada: os trabalhos voltam ao início.
+            if request.data.get('aprovar') is True:
+                reabrir_trabalhos_da_solicitacao(id)
 
         return Response({
             'mensagem': 'Solicitação decidida com sucesso.',
@@ -217,12 +222,21 @@ def decidir_painel(request, id):
     try:
         with transaction.atomic():
             decidir_solicitacao(id, request.user.id, aprovar)
+            # Reabertura autorizada: os trabalhos voltam ao início.
+            reabertos = reabrir_trabalhos_da_solicitacao(id) if aprovar else []
     except DatabaseError as erro:
         return Response({'erro': str(erro).split('\n')[0]}, status=400)
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
 
-    return Response({
-        'mensagem': 'Pedido autorizado.' if aprovar else 'Pedido não autorizado.'
-    })
+    if reabertos:
+        n = len(reabertos)
+        mensagem = (f'Reabertura autorizada: {n} '
+                    f"{'trabalho voltou' if n == 1 else 'trabalhos voltaram'} ao início.")
+    else:
+        mensagem = 'Pedido autorizado.' if aprovar else 'Pedido não autorizado.'
+
+    return Response({'mensagem': mensagem})
 
 
 

@@ -1010,8 +1010,10 @@ def _decidir_pedido(request, tipo, id_pedido, autorizar):
         return f'{referencia} não autorizada.'
 
     if tipo == 'solicitacao':
-        api('POST', f'/solicitacoes/{id_pedido}/decidir-painel/', request, json={'aprovar': autorizar})
-        return 'Pedido autorizado.' if autorizar else 'Pedido não autorizado.'
+        resposta = api('POST', f'/solicitacoes/{id_pedido}/decidir-painel/', request,
+                       json={'aprovar': autorizar}) or {}
+        return resposta.get('mensagem') or (
+            'Pedido autorizado.' if autorizar else 'Pedido não autorizado.')
 
     raise ApiError(400, 'Pedido inválido.')
 
