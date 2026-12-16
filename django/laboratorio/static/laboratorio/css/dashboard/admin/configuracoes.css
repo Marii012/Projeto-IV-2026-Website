@@ -290,6 +290,12 @@
 .cfg-nova-etapa { display: flex; gap: 10px; margin: 0; }
 .cfg-nova-etapa input { flex: 1; min-width: 0; }
 
+.cfg-select {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
 .cfg-page input[type="text"],
 .cfg-page select,
 .cfg-modal input[type="text"],
@@ -305,7 +311,22 @@
     font-size: 0.95rem;
 }
 
-.cfg-page select { min-width: 172px; padding-right: 34px; }
+.cfg-page select {
+    min-width: 172px;
+    padding-right: 38px;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.cfg-select-arrow {
+    position: absolute;
+    right: 14px;
+    color: #B28D38;
+    font-size: 13px;
+    pointer-events: none;
+    transition: transform 0.25s ease;
+}
 
 .cfg-page input[type="text"]::placeholder,
 .cfg-modal input::placeholder,

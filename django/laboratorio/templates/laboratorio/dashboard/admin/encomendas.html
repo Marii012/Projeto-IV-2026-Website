@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}?v=12">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}?v=13">
 <link rel="stylesheet" href="{% static 'laboratorio/css/components/modal.css' %}">
 {% endblock %}
 
@@ -49,15 +49,18 @@
                 value="{{ pesquisa|default:'' }}">
         </div>
 
-        <select name="estado" class="enc-estado" aria-label="Filtrar por estado">
-            <option value="">Todos os estados</option>
-            {% for estado in estados %}
-                <option value="{{ estado.id }}"
-                        {% if estado_atual == estado.id|stringformat:"s" %}selected{% endif %}>
-                    {{ estado.descricao }}
-                </option>
-            {% endfor %}
-        </select>
+        <div class="enc-select">
+            <select name="estado" class="enc-estado" aria-label="Filtrar por estado">
+                <option value="">Todos os estados</option>
+                {% for estado in estados %}
+                    <option value="{{ estado.id }}"
+                            {% if estado_atual == estado.id|stringformat:"s" %}selected{% endif %}>
+                        {{ estado.descricao }}
+                    </option>
+                {% endfor %}
+            </select>
+            <i class="bi bi-chevron-down enc-select-arrow" aria-hidden="true"></i>
+        </div>
 
     </form>
 
