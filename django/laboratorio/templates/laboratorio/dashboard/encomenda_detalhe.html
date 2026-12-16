@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/encomenda_detalhe.css' %}?v=5">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/encomenda_detalhe.css' %}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -130,6 +130,7 @@
     </div>
 
     {% for trabalho in trabalhos %}
+    <a href="{% url 'trabalho_detalhe' trabalho.id %}" class="det-trabalho-link">
         <article class="det-trabalho">
             <div class="det-trabalho-cabeca">
                 <span class="det-icone" aria-hidden="true">{% include 'laboratorio/components/icone_dente.svg' %}</span>
@@ -154,6 +155,7 @@
                 {% endfor %}
             </ol>
         </article>
+    </a>
     {% empty %}
         <p class="det-vazio">Esta encomenda não tem trabalhos.</p>
     {% endfor %}
@@ -290,57 +292,8 @@
     </div>
 </div>
 {% endif %}
-
 {% endblock %}
 
 {% block extra_js %}
-<script>
-/* Pedido de reabertura/cancelamento: pelo menos um trabalho; o botão fica desativado ao enviar. */
-document.querySelectorAll('.det-modal-pedido').forEach(function (form) {
-    form.addEventListener('submit', function (e) {
-        var caixas = form.querySelectorAll('input[name="trabalhos"]');
-        var escolhidas = form.querySelectorAll('input[name="trabalhos"]:checked');
-        if (caixas.length && !escolhidas.length) {
-            e.preventDefault();
-            caixas[0].setCustomValidity('Escolhe pelo menos um trabalho.');
-            caixas[0].reportValidity();
-            return;
-        }
-        form.querySelector('button[type="submit"]').disabled = true;
-    });
-    form.querySelectorAll('input[name="trabalhos"]').forEach(function (caixa) {
-        caixa.addEventListener('change', function () {
-            form.querySelectorAll('input[name="trabalhos"]').forEach(function (c) { c.setCustomValidity(''); });
-        });
-    });
-});
-</script>
-{% if e_admin %}
-<script>
-(function () {
-    'use strict';
-    var form = document.querySelector('.det-entregar');
-    var modalEl = document.getElementById('modalConfirmarDetalhe');
-    if (!form || !modalEl) return;
-    var modal = window.bootstrap ? new bootstrap.Modal(modalEl) : null;
-
-    form.addEventListener('submit', function (e) {
-        if (form.dataset.confirmado === '1') return;
-        e.preventDefault();
-        if (!modal) {
-            if (window.confirm(form.dataset.confirmar)) { form.dataset.confirmado = '1'; form.submit(); }
-            return;
-        }
-        document.getElementById('textoConfirmarDetalhe').textContent = form.dataset.confirmar;
-        modal.show();
-    });
-
-    document.getElementById('botaoConfirmarDetalhe').addEventListener('click', function () {
-        this.disabled = true;
-        form.dataset.confirmado = '1';
-        form.submit();
-    });
-})();
-</script>
-{% endif %}
+<script src="{% static 'laboratorio/js/dashboard/encomenda_detalhe.js' %}"></script>
 {% endblock %}

@@ -60,7 +60,6 @@ STATIC_URL = 'static/'
 
 SESSION_ENGINE = 'django.contrib.sessions.backends.signed_cookies'
 
-API_URL = 'http://127.0.0.1:8000/api'
 API_TIMEOUT = 10
 
 REST_FRAMEWORK = {
