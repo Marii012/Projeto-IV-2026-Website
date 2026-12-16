@@ -3,7 +3,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/colaborador/encomendas.css' %}">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/notificacoes.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/notificacoes.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -46,30 +46,44 @@
     <div class="notificacoes-lista" id="listaNotificacoes">
 
         {% for notificacao in notificacoes %}
-        <article class="notificacao-card"
-                 data-tipo="{{ notificacao.tipo }}"
-                 data-lida="{{ notificacao.lida|yesno:'true,false' }}">
+        <article class="notificacao-card {% if not notificacao.lida %}nao-lida{% endif %}"
+                 role="button"
+                 tabindex="0"
+                 data-id="{{ notificacao.id }}"
+                 data-tipo="{{ notificacao.tipo|default:'' }}"
+                 data-lida="{{ notificacao.lida|yesno:'true,false' }}"
+                 data-referencia="{% if notificacao.id_encomenda %}ENC-{{ notificacao.id_encomenda }}{% else %}NOTIF-{{ notificacao.id }}{% endif %}"
+                 data-estado="{{ notificacao.categoria|default:'PENDENTE'|upper }}"
+                 data-titulo="{{ notificacao.titulo|default:'' }}"
+                 data-data="{{ notificacao.data|date:'d/m/Y, H:i' }}"
+                 data-cliente="{{ notificacao.categoria|default:'—' }}"
+                 data-tipo-trabalho="{{ notificacao.tipo|default:notificacao.titulo|default:'—' }}"
+                 data-motivo="{{ notificacao.titulo|default:'—' }}"
+                 data-paciente="—"
+                 data-criado-por="—"
+                 data-descricao="{{ notificacao.descricao|default:notificacao.mensagem|default:'—' }}"
+                 data-e-pedido="{% if 'pedido' in notificacao.tipo|lower or 'pedido' in notificacao.titulo|lower or 'pedido' in notificacao.categoria|lower %}true{% else %}false{% endif %}"
+                 data-url-pedidos="/dashboard/pedidos/">
 
-            <div class="notificacao-icone">
-                <i class="bi bi-bell"></i>
+            <div class="notificacao-header">
+                <span class="notificacao-ref">
+                    {% if notificacao.id_encomenda %}ENC-{{ notificacao.id_encomenda }}{% else %}NOTIF-{{ notificacao.id }}{% endif %}
+                </span>
+                <span class="notificacao-badge">{{ notificacao.categoria|default:"PENDENTE"|upper }}</span>
             </div>
 
-            <div class="notificacao-info">
+            <h3 class="notificacao-titulo">{{ notificacao.titulo }}</h3>
 
-                <div class="notificacao-topo">
-                    <h3>{{ notificacao.titulo }}</h3>
+            <div class="notificacao-meta">
+                {% if notificacao.categoria %}
+                    <span>{{ notificacao.categoria }}</span>
+                    <span class="notificacao-sep">&middot;</span>
+                {% endif %}
+                <span>{{ notificacao.data|date:"d/m/Y, H:i" }}</span>
+            </div>
 
-                    {% if not notificacao.lida %}
-                    <span class="notificacao-nao-lida">Nova</span>
-                    {% endif %}
-                </div>
-
-                <p>{{ notificacao.mensagem }}</p>
-
-                <span class="notificacao-data">
-                    {{ notificacao.data|date:"d/m/Y H:i" }}
-                </span>
-
+            <div class="notificacao-detalhe">
+                <p class="notificacao-detalhe-texto">{{ notificacao.descricao|default:notificacao.mensagem }}</p>
             </div>
 
         </article>
@@ -87,4 +101,84 @@
     </div>
 
 </div>
+
+<!-- MODAL DE DETALHE DA NOTIFICAÇÃO -->
+<div class="notif-modal-backdrop" id="modalNotificacao" aria-hidden="true">
+    <div class="notif-modal" role="dialog" aria-modal="true" aria-labelledby="modalNotifTitulo">
+
+        <!-- Cabeçalho Creme -->
+        <div class="notif-modal-header">
+            <div class="notif-modal-top-row">
+                <div class="notif-modal-tags">
+                    <span class="notificacao-ref" id="modalNotifRef">ENC-356782</span>
+                    <span class="notificacao-badge" id="modalNotifEstado">PENDENTE</span>
+                </div>
+                <button type="button" class="notif-modal-close" id="fecharModalNotif" aria-label="Fechar modal">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <h2 class="notif-modal-titulo" id="modalNotifTitulo">Novo trabalho criado · Trabalho 1: Prótese Removível</h2>
+            <div class="notif-modal-data" id="modalNotifData">08/12/2026, 13:42</div>
+        </div>
+
+        <!-- Corpo Branco -->
+        <div class="notif-modal-body">
+            <div class="notif-modal-grid">
+                <div class="notif-campo">
+                    <span class="notif-campo-label">CLIENTE / UTILIZADOR</span>
+                    <span class="notif-campo-valor" id="modalNotifCliente">Clínica Dentária Central</span>
+                </div>
+
+                <div class="notif-campo">
+                    <span class="notif-campo-label">TIPO</span>
+                    <span class="notif-campo-valor" id="modalNotifTipo">Trabalho 1: Prótese Removível</span>
+                </div>
+
+                <div class="notif-campo notif-campo-full">
+                    <span class="notif-campo-label">MOTIVO</span>
+                    <span class="notif-campo-valor" id="modalNotifMotivo">Novo trabalho criado por Mariana Costa</span>
+                </div>
+
+                <div class="notif-campo">
+                    <span class="notif-campo-label">PACIENTE</span>
+                    <span class="notif-campo-valor" id="modalNotifPaciente">—</span>
+                </div>
+
+                <div class="notif-campo">
+                    <span class="notif-campo-label">CRIADO POR</span>
+                    <span class="notif-campo-valor" id="modalNotifCriadoPor">Mariana Costa</span>
+                </div>
+            </div>
+
+            <hr class="notif-modal-divisor">
+
+            <div class="notif-campo notif-campo-full">
+                <span class="notif-campo-label">DESCRIÇÃO</span>
+                <p class="notif-modal-descricao" id="modalNotifDescricao">Paciente: —</p>
+            </div>
+        </div>
+
+        <!-- Rodapé com Ações -->
+        <div class="notif-modal-footer">
+            <span class="notif-modal-aviso-pedido" id="modalNotifAvisoPedido" style="display: none;">
+                Esta notificação pertence a um pedido.
+            </span>
+
+            <div class="notif-modal-acoes">
+                <button type="button" class="notif-btn notif-btn-secundario" id="btnRecusarNotif">
+                    NÃO AUTORIZAR
+                </button>
+                <button type="button" class="notif-btn notif-btn-primario" id="btnAutorizarNotif">
+                    AUTORIZAR
+                </button>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'laboratorio/js/dashboard/admin/notificacoes.js' %}?v=2"></script>
 {% endblock %}

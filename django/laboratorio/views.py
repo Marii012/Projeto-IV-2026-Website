@@ -21,6 +21,30 @@ DASHBOARD_POR_TIPO = {
     3: 'dashboard_cliente',
 }
 
+# Ficheiros e fotos que se podem anexar a uma nota de uma só vez.
+MAXIMO_ANEXOS_NOTA = 10
+EXTENSOES_ANEXO_NOTA = (
+    '.stl,.zip,.jpg,.jpeg,.png,.heic,.heif,.webp,.gif,'
+    '.pdf,.obj,.ply,.dcm'
+)
+
+SEPARADORES_TRABALHO = ('informacao', 'ficheiros', 'notas')
+
+ESTADOS_ETAPA = {
+    'concluida': 'Concluída',
+    'em_curso': 'Em curso',
+    'disponivel': 'Disponível',
+    'espera': 'Em espera',
+    'bloqueada': 'Por iniciar',
+}
+
+DENTES_FDI = {
+    str(q * 10 + n)
+    for q in (1, 2, 3, 4)
+    for n in range(1, 9)
+}
+
+EXTENSOES_PARA_VER = ('pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif')
 
 def _mensagens_login(request):
     """Devolve uma mensagem por texto no login e marca as mensagens como lidas."""
@@ -913,6 +937,116 @@ def _passos_encomenda(encomenda, trabalhos):
     return passos, pode_entregar
 
 
+def _data_hora_curta(valor):
+    """Ex.: '2026-12-10T09:35:00' -> '10/12 - 09:35'."""
+    data = _converter_data(valor)
+    if not data:
+        return None
+    if not isinstance(data, datetime):
+        return data.strftime('%d/%m')
+    if timezone.is_aware(data):
+        data = timezone.localtime(data)
+    return data.strftime('%d/%m - %H:%M')
+
+
+def _etapas_do_trabalho(etapas, em_espera):
+    """Prepara as etapas para a página."""
+    fim_anterior = None
+
+    for etapa in etapas:
+        situacao = etapa.get('situacao') or 'bloqueada'
+
+        quando = {
+            'concluida': etapa.get('data_fim'),
+            'em_curso': etapa.get('data_inicio'),
+            'disponivel': fim_anterior,
+        }.get(situacao)
+
+        if situacao == 'em_curso' and em_espera:
+            situacao = 'espera'
+
+        etapa['classe'] = situacao
+        etapa['estado'] = ESTADOS_ETAPA[situacao]
+        etapa['dica'] = (
+            ('Só depois de concluir as etapas anteriores'
+             if etapa.get('e_administrativa')
+             else f"Só depois de concluir {etapa.get('bloqueada_por')}")
+            if etapa.get('situacao') == 'bloqueada' else ''
+        )
+        etapa['quando'] = _data_hora_curta(quando)
+        etapa['tipo'] = (
+            'Administrativa' if etapa.get('e_administrativa')
+            else 'Produção'
+        )
+        etapa['pode_assumir'] = (
+            etapa.get('situacao') == 'disponivel'
+            or (em_espera and etapa.get('situacao') == 'em_curso')
+        )
+        etapa['motivo_bloqueio'] = {
+            'concluida': 'concluída',
+            'em_curso': 'em curso',
+            'bloqueada': (
+                'depois das etapas anteriores'
+                if etapa.get('e_administrativa')
+                else f"depois de {etapa.get('bloqueado_por')}"
+            ),
+        }.get(etapa.get('situacao'), '')
+
+        fim_anterior = etapa.get('data_fim') or fim_anterior
+
+    return etapas
+
+
+def _dentes(texto):
+    """Devolve apenas os números de dentes FDI válidos."""
+    partes = {
+        parte.strip()
+        for parte in re.split(r'[,;\s]+', texto or '')
+    }
+    return sorted(partes & DENTES_FDI, key=int)
+
+
+def _preparar_ficheiros(ficheiros, url_descarregar, url_ver=None):
+    """Prepara nomes, datas e endereços dos ficheiros."""
+    for ficheiro in ficheiros:
+        caminho = ficheiro.get('caminho') or ''
+        ficheiro['nome'] = (
+            caminho.replace('\\', '/').rsplit('/', 1)[-1] or 'Ficheiro'
+        )
+        ficheiro['quando'] = _quando(ficheiro.get('data'))
+        ficheiro['externo'] = caminho.startswith(('http://', 'https://'))
+        ficheiro['url'] = (
+            caminho if ficheiro['externo']
+            else url_descarregar(ficheiro['id'])
+        )
+
+        extensao = (
+            ficheiro['nome'].rsplit('.', 1)[-1].lower()
+            if '.' in ficheiro['nome'] else ''
+        )
+
+        ficheiro['url_ver'] = (
+            url_ver(ficheiro['id'])
+            if url_ver and not ficheiro['externo']
+            and extensao in EXTENSOES_PARA_VER
+            else None
+        )
+
+        if not ficheiro.get('tipo'):
+            ficheiro['tipo'] = {
+                'zip': 'ZIP',
+                'stl': 'STL',
+                'pdf': 'PDF',
+                'jpg': 'Fotografia',
+                'jpeg': 'Fotografia',
+                'png': 'Fotografia',
+                'heic': 'Fotografia',
+                'webp': 'Fotografia',
+            }.get(extensao, 'Ficheiro')
+
+    return ficheiros
+
+
 @requer_tipo(1, 2, 3)
 def encomenda_detalhe(request, id):
     tipo = request.session.get('tipo_utilizador_id')
@@ -1016,6 +1150,236 @@ def encomenda_detalhe(request, id):
         }
     )
 
+@requer_tipo(1, 2, 3)
+def trabalho_detalhe(request, id):
+    tipo = request.session.get('tipo_utilizador_id')
+    e_laboratorio = tipo in (1, 2)
+
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        separador = 'notas' if acao == 'nota' else 'informacao'
+        try:
+            if not e_laboratorio:
+                raise ApiError(403, 'Não tens permissões para alterar este trabalho.')
+
+            if acao == 'nota':
+                tipo_nota = request.POST.get('tipo_nota')
+                if tipo_nota not in ('interna', 'externa'):
+                    raise ApiError(400, 'Escolhe se a nota é interna ou externa.')
+                anexos = request.FILES.getlist('anexos')
+                if len(anexos) > MAXIMO_ANEXOS_NOTA:
+                    raise ApiError(400, f'Uma nota pode levar no máximo {MAXIMO_ANEXOS_NOTA} ficheiros.')
+                nota = api('POST', f'/trabalhos/{id}/notas/criar/', request, json={
+                    'texto': request.POST.get('texto', '').strip(),
+                    'visivel_cliente': tipo_nota == 'externa',
+                })
+                # A nota já ficou gravada: um anexo que falhe só dá aviso.
+                erros = []
+                for ficheiro in anexos:
+                    try:
+                        api('POST', f'/trabalhos/{id}/ficheiros/enviar/', request,
+                            json={'categoria': 'ficheiros', 'id_nota': nota.get('id')},
+                            ficheiros={'ficheiro': ficheiro})
+                    except ApiError as erro:
+                        erros.append(f'{ficheiro.name}: {erro.detalhe}')
+                guardados = len(anexos) - len(erros)
+                if guardados:
+                    messages.success(request, f'Nota {tipo_nota} criada com {guardados} ficheiro'
+                                              f'{"s" if guardados > 1 else ""}.')
+                else:
+                    messages.success(request, f'Nota {tipo_nota} criada.')
+                if erros:
+                    messages.warning(request, 'Alguns ficheiros da nota não foram guardados — '
+                                              + '; '.join(erros))
+
+            elif acao in ('assumir', 'espera', 'concluir_etapa', 'concluir_trabalho'):
+                trabalho = api('GET', f'/trabalhos/{id}/', request)
+                etapas = trabalho.get('etapas', [])
+                escolhida = next(
+                    (e for e in etapas if str(e['id']) == request.POST.get('id_etapa', '')), None
+                )
+
+                if acao == 'assumir':
+                    if escolhida is None:
+                        raise ApiError(400, 'Escolhe a etapa a assumir.')
+                    # A API confirma a regra da ordem das etapas e que só o
+                    # administrador encaminha (para um colaborador ativo).
+                    dados = {'id_etapa': escolhida['id']}
+                    if request.POST.get('destino') == 'colaborador':
+                        id_colaborador = request.POST.get('id_colaborador', '')
+                        if not id_colaborador.isdigit():
+                            raise ApiError(400, 'Escolhe o colaborador para quem encaminhar a etapa.')
+                        dados['id_colaborador'] = int(id_colaborador)
+                    resposta = api('POST', f'/trabalhos/{id}/assumir/', request, json=dados)
+                    if 'id_colaborador' in dados:
+                        messages.success(request, (resposta or {}).get(
+                            'mensagem', f'Etapa {escolhida["designacao"]} encaminhada.'))
+                    else:
+                        messages.success(request, f'Assumiste a etapa {escolhida["designacao"]}.')
+
+                elif acao == 'espera':
+                    motivo = request.POST.get('motivo', '').strip()
+                    if not motivo:
+                        raise ApiError(400, 'Indica o motivo da espera.')
+                    api('POST', f'/trabalhos/{id}/espera/', request, json={'motivo': motivo})
+                    messages.success(request, 'Trabalho colocado em espera.')
+
+                elif acao == 'concluir_etapa':
+                    if escolhida is None or escolhida.get('situacao') != 'em_curso':
+                        raise ApiError(400, 'Só se pode concluir uma etapa que esteja em curso.')
+                    # Concluir e encaminhar: a etapa seguinte fica logo para um
+                    # colaborador (a API confirma a regra das etapas).
+                    dados = {}
+                    if request.POST.get('destino') == 'colaborador':
+                        id_colaborador = request.POST.get('id_colaborador', '')
+                        id_seguinte = request.POST.get('id_etapa_seguinte', '')
+                        if not id_colaborador.isdigit():
+                            raise ApiError(400, 'Escolhe o colaborador para quem encaminhar a etapa seguinte.')
+                        if not id_seguinte.isdigit():
+                            raise ApiError(400, 'Escolhe a etapa a encaminhar.')
+                        dados = {'id_colaborador': int(id_colaborador),
+                                 'id_etapa_seguinte': int(id_seguinte)}
+                    resposta = api('POST', f'/execucoes/{escolhida["id_execucao"]}/finalizar/',
+                                   request, json=dados)
+                    if dados:
+                        messages.success(request, f'Etapa {escolhida["designacao"]} concluída. '
+                                         + (resposta or {}).get('mensagem', '').replace('Etapa concluída. ', ''))
+                    else:
+                        messages.success(request, f'Etapa {escolhida["designacao"]} concluída.')
+
+                else:
+                    # Conclui o trabalho todo: a API fecha também as etapas em curso.
+                    api('POST', f'/trabalhos/{id}/concluir/', request, json={})
+                    messages.success(request, 'Trabalho concluído.')
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+        # Assumir a partir do painel do administrador: volta ao painel.
+        if request.POST.get('voltar') == 'painel' and tipo == 1:
+            return redirect('dashboard_admin')
+        return redirect(f"{reverse('trabalho_detalhe', args=[id])}?separador={separador}")
+
+    try:
+        trabalho = api('GET', f'/trabalhos/{id}/detalhe/', request)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        return redirect(LISTA_POR_TIPO.get(tipo, 'entrar'))
+
+    trabalho['referencia'] = f"#TRB-{str(trabalho['id_encomenda']).zfill(3)}-{trabalho['numero']:02d}"
+    trabalho['classe_estado'] = _classe_estado(trabalho.get('estado'))
+    passo = _passo_trabalho(trabalho.get('estado'))
+    concluido = passo == 5
+    em_espera = 'espera' in (trabalho.get('estado') or '').lower()
+
+    etapas = _etapas_do_trabalho(trabalho.pop('etapas', []), em_espera)
+    em_curso = [e for e in etapas if e.get('situacao') == 'em_curso']
+    disponiveis = [e for e in etapas if e.get('situacao') == 'disponivel']
+    assumiveis = [e for e in etapas if e['pode_assumir']]
+
+    # Uma etapa em curso com outra pessoa (assumida ou encaminhada) põe o
+    # trabalho no domínio dela: os outros, admin incluído, ficam com os botões
+    # bloqueados até ela concluir a etapa. A API confirma o mesmo.
+    eu = getattr(request, 'id_utilizador', None)
+    minhas_em_curso = [e for e in em_curso if e.get('id_responsavel') in (None, eu)]
+    de_outros = [e for e in em_curso
+                 if e.get('id_responsavel') is not None and e.get('id_responsavel') != eu]
+    com_outra_pessoa = (
+        f"Este trabalho está com {de_outros[0].get('responsavel') or 'outra pessoa'} "
+        f"(etapa {de_outros[0]['designacao']}): só essa pessoa lhe pode mexer até concluir a etapa."
+        if de_outros else ''
+    )
+
+    # Caixa "Etapa atual": a primeira em curso ou, se não houver, a primeira disponível.
+    atual = (em_curso or disponiveis or [None])[0]
+    if atual:
+        if em_espera:
+            atual['descricao'] = 'Trabalho em espera'
+        elif atual.get('situacao') == 'em_curso':
+            atual['descricao'] = ' · '.join(
+                parte for parte in (f"Em curso · {atual.get('responsavel') or 'Sem responsável'}",
+                                    f"desde {atual['quando']}" if atual['quando'] else '') if parte
+            )
+        else:
+            atual['descricao'] = 'Disponível para atribuição'
+        outras = [e['designacao'] for e in (em_curso if atual in em_curso else disponiveis) if e is not atual]
+        if outras:
+            atual['outras'] = ('Também em curso: ' if atual in em_curso else 'Também disponível: ') + ', '.join(outras)
+
+    dentes = _dentes(trabalho.get('dentes'))
+
+    _preparar_ficheiros(
+        trabalho.get('ficheiros', []),
+        lambda id_ficheiro: reverse('descarregar_ficheiro', args=[trabalho['id'], id_ficheiro]),
+        lambda id_ficheiro: reverse('ver_ficheiro', args=[trabalho['id'], id_ficheiro]),
+    )
+
+    for nota in trabalho.get('notas', []):
+        nota['quando'] = _quando(nota.get('data'))
+        _preparar_ficheiros(
+            nota.get('ficheiros', []),
+            lambda id_ficheiro: reverse('descarregar_ficheiro', args=[trabalho['id'], id_ficheiro]),
+            lambda id_ficheiro: reverse('ver_ficheiro', args=[trabalho['id'], id_ficheiro]),
+        )
+        for ficheiro in nota.get('ficheiros', []):
+            extensao = ficheiro['nome'].rsplit('.', 1)[-1].lower() if '.' in ficheiro['nome'] else ''
+            ficheiro['e_foto'] = bool(ficheiro['url_ver']) and extensao in ('jpg', 'jpeg', 'png', 'webp', 'gif')
+
+    pode_mexer = e_laboratorio and trabalho.get('encomenda_aceite') and not concluido
+    separador = request.GET.get('separador')
+
+    # Encaminhar: ao assumir só o administrador; ao concluir uma etapa, o
+    # administrador e os colaboradores (a etapa seguinte vai para um colaborador).
+    colaboradores = []
+    if pode_mexer and not de_outros and ((tipo == 1 and assumiveis) or (minhas_em_curso and not em_espera)):
+        try:
+            colaboradores = api('GET', '/colaboradores/ativos/', request).get('colaboradores', [])
+        except ApiError:
+            colaboradores = []
+
+    return render(
+        request,
+        'laboratorio/dashboard/trabalho_detalhe.html',
+        {
+            'trabalho': trabalho,
+            'passos': _passos(PASSOS_TRABALHO, passo),
+            'etapas': etapas,
+            'atual': atual,
+            'etapas_em_curso': minhas_em_curso,
+            'ha_etapas_em_curso': bool(em_curso),
+            'com_outra_pessoa': com_outra_pessoa,
+            'etapas_assumiveis': assumiveis,
+            'primeira_assumivel': assumiveis[0]['id'] if assumiveis else None,
+            'nome_utilizador': getattr(request, 'nome_utilizador', '') or 'ti',
+            'concluido': concluido,
+            'em_espera': em_espera,
+            'pode_mexer': pode_mexer,
+            'pode_concluir_trabalho': pode_mexer and bool(etapas) and all(
+                e.get('situacao') == 'concluida' for e in etapas),
+            'etapas_por_concluir': sum(1 for e in etapas if e.get('situacao') != 'concluida'),
+            # Etapas que podem vir a seguir (ainda não começadas), para encaminhar.
+            'etapas_seguintes': [e for e in etapas if e.get('situacao') in ('disponivel', 'bloqueada')],
+            'e_laboratorio': e_laboratorio,
+            'extensoes_anexo_nota': EXTENSOES_ANEXO_NOTA,
+            'maximo_anexos_nota': MAXIMO_ANEXOS_NOTA,
+            'e_admin': tipo == 1,
+            'colaboradores': colaboradores,
+            'dentes': dentes,
+            'informacao': [
+                ('Tipo de trabalho', trabalho.get('tipo_trabalho')),
+                ('Natureza', 'Digital' if trabalho.get('e_digital') else 'Físico'),
+                ('Material', trabalho.get('material')),
+                ('Origem do material', 'Clínica' if trabalho.get('material_da_clinica') else 'Laboratório'),
+                ('Cor', trabalho.get('cor')),
+                ('Próxima consulta', _data_curta(trabalho.get('data_proxima_consulta'))),
+                ('Prazo de entrega', _data_curta(trabalho.get('prazo'))),
+            ],
+            'separador': separador if separador in SEPARADORES_TRABALHO else 'informacao',
+            'url_voltar': reverse('encomenda_detalhe', args=[trabalho['id_encomenda']]),
+        }
+    )
 
 @requer_tipo(2)
 def encomendas_colaborador(request):
@@ -1288,9 +1652,12 @@ def notificacoes(request):
 
         # A API envia a data em texto; converte para o template a formatar.
         for notificacao in lista:
+            notificacao['mensagem'] = notificacao.get('descricao', '')
+            notificacao['tipo'] = notificacao.get('categoria', '')
+
             if isinstance(notificacao.get('data'), str):
                 notificacao['data'] = parse_datetime(notificacao['data'])
-
+    
     except ApiError as erro:
         if erro.status == 401:
             return _sessao_invalida(request)
@@ -1320,7 +1687,7 @@ def notificacao_ler(request, id):
 @require_POST
 def notificacoes_ler_todas(request):
     try:
-        api('POST', '/notificacoes/ler_todas/', request)
+        api('POST', '/notificacoes/ler-todas/', request)
     except ApiError as erro:
         if erro.status == 401:
             return _sessao_invalida(request)
