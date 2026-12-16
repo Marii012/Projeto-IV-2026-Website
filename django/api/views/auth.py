@@ -1,5 +1,6 @@
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.cache import cache
+from django.http import request
 from rest_framework.decorators import (
     api_view, authentication_classes, permission_classes
 )
@@ -72,31 +73,33 @@ def _resposta_utilizador(utilizador):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def login(request):
-    """Devolve um token para usar em 'Authorization: Bearer <token>'."""
-    dados = _dados(request)
-    email = limpar(dados.get('email'))
-    password = dados.get('password') or ''
+        """Devolve um token para usar em 'Authorization: Bearer <token>'.
+    A app móvel pode enviar "lembrar": true para um token de 14 dias."""
+        dados = _dados(request)
+        email = limpar(dados.get('email'))
+        password = dados.get('password') or ''
+        lembrar = dados.get('lembrar') is True   # só o booleano true, nada de "true" em texto
 
-    if _login_bloqueado(request, email):
-        return Response({'erro': MENSAGEM_BLOQUEIO}, status=429)
+        if _login_bloqueado(request, email):
+            return Response({'erro': MENSAGEM_BLOQUEIO}, status=429)
 
-    utilizador = obter_utilizador_por_email(email)
+        utilizador = obter_utilizador_por_email(email)
 
     # A verificação gasta sempre o mesmo tempo, exista ou não o email.
-    hash_guardado = utilizador[3] if utilizador and utilizador[3] else HASH_FALSO
-    password_certa = check_password(password, hash_guardado)
+        hash_guardado = utilizador[3] if utilizador and utilizador[3] else HASH_FALSO
+        password_certa = check_password(password, hash_guardado)
 
-    if utilizador is None or not utilizador[3] or not password_certa:
-        _registar_falha(request, email)
-        return Response({'erro': 'Email ou palavra-passe inválidos.'}, status=401)
+        if utilizador is None or not utilizador[3] or not password_certa:
+            _registar_falha(request, email)
+            return Response({'erro': 'Email ou palavra-passe inválidos.'}, status=401)
 
-    _limpar_falhas(request, email)
+        _limpar_falhas(request, email)
 
-    if utilizador[7] not in ESTADOS_AUTORIZADOS:
-        return Response({'erro': 'A conta não está autorizada a entrar.'}, status=403)
+        if utilizador[7] not in ESTADOS_AUTORIZADOS:
+         return Response({'erro': 'A conta não está autorizada a entrar.'}, status=403)
 
-    return Response({
-        'token': gerar_token(utilizador),
+        return Response({
+        'token': gerar_token(utilizador, lembrar=lembrar),
         'utilizador': _resposta_utilizador(utilizador),
     })
 
@@ -180,5 +183,8 @@ def alterar_password(request):
 
     return Response({
         'mensagem': 'Palavra-passe alterada com sucesso.',
-        'token': gerar_token(obter_utilizador(id_utilizador)),
+                # O token novo mantém a mesma duração do anterior (8 horas ou 14 dias).
+        'token': gerar_token(
+            obter_utilizador(id_utilizador), lembrar=request.user.lembrar
+        ),
     })

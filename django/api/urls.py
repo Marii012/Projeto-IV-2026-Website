@@ -1,4 +1,6 @@
 from django.urls import path
+from django.urls import path
+from .views import perfil
 from .views import (
     auth,
     utilizadores,
@@ -61,6 +63,10 @@ urlpatterns = [
     path('trabalhos/<int:id>/prova/', pedidos_trabalhos.prova, name='api_trabalho_prova'),
     path('execucoes/<int:id>/finalizar/', pedidos_trabalhos.finalizar, name='api_finalizar_etapa'),
     path('trabalhos/<int:id>/concluir/', pedidos_trabalhos.concluir, name='api_concluir_trabalho'),
+    path('trabalhos/meus/', pedidos_trabalhos.meus, name='api_trabalhos_meus'),
+    path('trabalhos/<int:id>/detalhe/', pedidos_trabalhos.detalhe, name='api_trabalho_detalhe'),
+    path('trabalhos/<int:id>/etapas/', pedidos_trabalhos.etapas, name='api_trabalho_etapas'),
+    path('painel/colaborador/', pedidos_trabalhos.painel, name='api_painel_colaborador'),
 
     # Solicitações
     path('solicitacoes/', solicitacoes.listar, name='api_solicitacoes'),
@@ -91,4 +97,8 @@ urlpatterns = [
     path('auth/registo/', auth.registo, name='api_registo'),
     path('auth/eu/', auth.eu, name='api_eu'),
     path('auth/alterar-password/', auth.alterar_password, name='api_alterar_password'),
+
+
+    # Perfil do utilizador autenticado em mobile
+        path('perfil/', perfil.perfil, name='api_perfil'),
 ]

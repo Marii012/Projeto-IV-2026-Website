@@ -2,6 +2,7 @@ from django.http import Http404
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from api.permissions import AdministradorOuColaborador
 
 from api.basedados import (
     assumir_etapa,
@@ -13,6 +14,10 @@ from api.basedados import (
     listar_pedidos_trabalho_cliente,
     obter_pedido_trabalho,
     obter_pedido_trabalho_cliente,
+    listar_etapas_do_trabalho,
+    listar_trabalhos_do_colaborador,
+    obter_trabalho_detalhe,
+    painel_colaborador,
 )
 
 
@@ -179,3 +184,36 @@ def concluir(request, id):
         return Response({'mensagem': 'Trabalho concluído com sucesso.'})
     except Exception as erro:
         return Response({'erro': str(erro)}, status=400)
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def meus(request):
+    """'Os meus trabalhos': os que têm uma etapa em aberto atribuída a mim."""
+    return Response(listar_trabalhos_do_colaborador(request.user.id))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def detalhe(request, id):
+    trabalho = obter_trabalho_detalhe(id)
+
+    if trabalho is None:
+        raise Http404('Trabalho não encontrado.')
+
+    return Response(trabalho)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def etapas(request, id):
+    if obter_pedido_trabalho(id) is None:
+        raise Http404('Trabalho não encontrado.')
+
+    return Response(listar_etapas_do_trabalho(id))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+def painel(request):
+    """Os contadores do início do colaborador."""
+    return Response(painel_colaborador())

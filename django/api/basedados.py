@@ -2943,11 +2943,61 @@ def obter_id_cliente_por_utilizador(id_utilizador):
 # ENCOMENDAS COM NOMES (para os dashboards): só leitura, com JOIN
 # ==============================================================
 
-def listar_encomendas_resumo():
+# ==============================================================
+# APP E DASHBOARDS: estados, códigos e leituras com nomes (só leitura)
+# ==============================================================
+
+# Como os estados da BD aparecem na app (nome do estado -> grupo).
+# Proposta provisória: para mudar o agrupamento, basta mexer AQUI.
+GRUPO_POR_ESTADO = {
+    'pendente': 'avaliacao',
+    'aprovado': 'avaliacao',
+    'em avaliação': 'avaliacao',
+    'por iniciar': 'producao',
+    'em processamento': 'producao',
+    'em espera': 'producao',
+    'em prova': 'producao',
+    'em revisão': 'producao',
+    'concluído': 'faturacao',
+    'entrega': 'entregue',
+    'recusado': 'cancelada',
+    'cancelado': 'cancelada',
+}
+
+# Posição na barra de progresso da encomenda: Avaliação, Produção, Faturação, Entrega.
+FASE_POR_GRUPO = {'avaliacao': 0, 'producao': 1, 'faturacao': 2, 'entregue': 3}
+
+
+def grupo_do_estado(nome):
+    return GRUPO_POR_ESTADO.get((nome or '').strip().casefold())
+
+
+def fase_do_grupo(grupo):
+    return FASE_POR_GRUPO.get(grupo)
+
+
+def codigo_encomenda(id_encomenda):
+    return f'ENC-{id_encomenda:03d}'
+
+
+def codigo_trabalho(id_encomenda, numero):
+    return f'TRB-{id_encomenda:03d}-{numero:02d}'
+
+
+def listar_encomendas_resumo(id_utilizador_cliente=None):
     """Cada encomenda com o nome do cliente, o nome do estado, os tipos de
-    trabalho e o nº de trabalhos (peças). Não altera nenhuma tabela."""
+    trabalho e o nº de trabalhos (peças). Só leitura.
+
+    Com id_utilizador_cliente, só devolve as encomendas desse cliente."""
+    filtro = ""
+    parametros = []
+
+    if id_utilizador_cliente is not None:
+        filtro = "WHERE e.id_cliente IN (SELECT id FROM cliente WHERE id_utilizador = %s)"
+        parametros.append(id_utilizador_cliente)
+
     with connection.cursor() as cursor:
-        cursor.execute("""
+        cursor.execute(f"""
             SELECT e.id, e.medico_nome, e.data_criacao, e.data_limite,
                    e.prazo_dias_uteis, e.id_cliente,
                    COALESCE(c.nome, e.cliente_nome_avulso) AS cliente_nome,
@@ -2963,16 +3013,20 @@ def listar_encomendas_resumo():
             LEFT JOIN estado es ON es.id = e.id_estado
             LEFT JOIN pedido_trabalho pt ON pt.id_encomenda = e.id
             LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+            {filtro}
             GROUP BY e.id, e.medico_nome, e.data_criacao, e.data_limite,
                      e.prazo_dias_uteis, e.id_cliente, c.nome,
                      e.cliente_nome_avulso, e.id_estado, es.descricao
             ORDER BY e.data_criacao DESC, e.id DESC
-        """)
+        """, parametros)
         linhas = cursor.fetchall()
 
-    return [
-        {
+    resultado = []
+    for linha in linhas:
+        grupo = grupo_do_estado(linha[8])
+        resultado.append({
             'id': linha[0],
+            'codigo': codigo_encomenda(linha[0]),
             'medico_nome': linha[1],
             'data_criacao': linha[2],
             'data_limite': linha[3],
@@ -2981,26 +3035,108 @@ def listar_encomendas_resumo():
             'cliente_nome': linha[6],
             'id_estado': linha[7],
             'estado': linha[8],
+            'grupo': grupo,
+            'fase': fase_do_grupo(grupo),
             'total_trabalhos': linha[9],
             'tipos_trabalho': linha[10],
-        }
-        for linha in linhas
-    ]
+        })
+
+    return resultado
+
+
+def obter_encomenda_detalhe(id_encomenda, id_utilizador_cliente=None):
+    """Tudo o que o ecrã de detalhe de uma encomenda precisa. Devolve None se
+    não existir (ou, para um cliente, se não for dele)."""
+    filtro = ""
+    parametros = [id_encomenda]
+
+    if id_utilizador_cliente is not None:
+        filtro = "AND e.id_cliente IN (SELECT id FROM cliente WHERE id_utilizador = %s)"
+        parametros.append(id_utilizador_cliente)
+
+    with connection.cursor() as cursor:
+        cursor.execute(f"""
+            SELECT e.id, e.data_criacao, e.data_aceitacao, e.data_limite,
+                   e.prazo_dias_uteis, e.medico_nome, e.paciente_idade,
+                   e.observacoes_cliente, e.morada_avulsa, e.cliente_nome_avulso,
+                   e.id_estado, es.descricao,
+                   c.id, c.nome, c.nif, c.telefone,
+                   p.identificador, p.sexo,
+                   (SELECT m.morada FROM morada m
+                     WHERE m.id_cliente = c.id ORDER BY m.id LIMIT 1)
+            FROM encomenda e
+            LEFT JOIN estado es ON es.id = e.id_estado
+            LEFT JOIN cliente c ON c.id = e.id_cliente
+            LEFT JOIN paciente p ON p.id = e.id_paciente
+            WHERE e.id = %s {filtro}
+        """, parametros)
+        e = cursor.fetchone()
+
+        if e is None:
+            return None
+
+        cursor.execute("""
+            SELECT pt.id, ROW_NUMBER() OVER (ORDER BY pt.id),
+                   tt.descricao, es.descricao, pt.dentes
+            FROM pedido_trabalho pt
+            LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
+            LEFT JOIN estado es ON es.id = pt.id_estado
+            WHERE pt.id_encomenda = %s
+            ORDER BY pt.id
+        """, [id_encomenda])
+        trabalhos = cursor.fetchall()
+
+    grupo = grupo_do_estado(e[11])
+
+    return {
+        'id': e[0],
+        'codigo': codigo_encomenda(e[0]),
+        'estado': e[11],
+        'id_estado': e[10],
+        'grupo': grupo,
+        'fase': fase_do_grupo(grupo),
+        'data_criacao': e[1],
+        'data_aceitacao': e[2],
+        'data_limite': e[3],
+        'prazo_dias_uteis': e[4],
+        'medico_nome': e[5],
+        'observacoes': e[7],
+        'morada_entrega': e[8] or e[18],
+        'cliente': {
+            'id': e[12],
+            'nome': e[13] or e[9],
+            'nif': e[14],
+            'telefone': e[15],
+        },
+        'paciente': {
+            'identificador': e[16],
+            'sexo': e[17],
+            'idade': e[6],
+        },
+        'trabalhos': [
+            {
+                'id': t[0],
+                'codigo': codigo_trabalho(e[0], t[1]),
+                'tipo_trabalho': t[2],
+                'estado': t[3],
+                'grupo': grupo_do_estado(t[3]),
+                'dentes': t[4],
+            }
+            for t in trabalhos
+        ],
+    }
 
 
 def listar_trabalhos_da_encomenda(id_encomenda):
-    """Os trabalhos de uma encomenda, com o nome do tipo, do estado e do material."""
+    """Os trabalhos de uma encomenda, com o nome do tipo e do estado."""
     with connection.cursor() as cursor:
         cursor.execute("""
             SELECT pt.id, pt.id_tipo_trabalho, tt.descricao,
                    pt.id_estado, es.descricao,
-                   pt.cor, pt.dentes, pt.data_proxima_consulta,
-                   pt.e_digital, pt.material_da_clinica,
-                   COALESCE(m.nome, pt.material_desc), pt.material_obs
+                   pt.cor, pt.dentes, pt.data_proxima_consulta
             FROM pedido_trabalho pt
             LEFT JOIN tipo_trabalho tt ON tt.id = pt.id_tipo_trabalho
             LEFT JOIN estado es ON es.id = pt.id_estado
-            LEFT JOIN material m ON m.id = pt.id_material
             WHERE pt.id_encomenda = %s
             ORDER BY pt.id
         """, [id_encomenda])
@@ -3016,64 +3152,338 @@ def listar_trabalhos_da_encomenda(id_encomenda):
             'cor': linha[5],
             'dentes': linha[6],
             'data_proxima_consulta': linha[7],
-            'e_digital': linha[8],
-            'material_da_clinica': linha[9],
-            'material': linha[10],
-            'material_obs': linha[11],
         }
         for linha in linhas
     ]
 
 
-def obter_encomenda_detalhe(id_encomenda):
-    """Uma encomenda com os nomes do cliente, paciente, estado e de quem
-    a criou/aceitou, para a página de detalhe. None se não existir."""
+# ---------------- Trabalhos (ecrãs do colaborador) ----------------
+
+# Numera os trabalhos de cada encomenda (TRB-001-01, TRB-001-02...) olhando
+# para TODOS os trabalhos dela, e só depois filtra.
+_TRABALHOS_NUMERADOS = """
+    WITH numerados AS (
+        SELECT pt.*,
+               ROW_NUMBER() OVER (PARTITION BY pt.id_encomenda ORDER BY pt.id) AS numero
+        FROM pedido_trabalho pt
+    )
+"""
+
+
+def painel_colaborador():
+    """Os contadores do início do colaborador. Proposta provisória:
+    - por_assumir: trabalhos 'Por iniciar'
+    - em_andamento: 'Em processamento', 'Em prova', 'Em revisão' e 'Em espera'
+    - prontos: 'Concluído' (à espera de entrega)
+    - total_no_lab: a soma dos três anteriores
+    Também devolve por_estado (todos os estados), para a app poder calcular outros."""
     with connection.cursor() as cursor:
         cursor.execute("""
-            SELECT en.id, 'ENC-' || LPAD(en.id::text, 3, '0'),
-                   en.id_cliente, COALESCE(c.nome, en.cliente_nome_avulso, ''),
-                   c.nif, c.telefone, en.morada_avulsa,
-                   en.medico_nome,
-                   p.identificador, p.sexo, en.paciente_idade,
-                   en.observacoes_cliente, en.motivo_standby,
-                   en.data_criacao, en.data_aceitacao, en.prazo_dias_uteis,
-                   en.data_limite, en.data_finalizacao,
-                   en.id_estado, es.descricao,
-                   uc.nome, ua.nome
-            FROM encomenda en
-            LEFT JOIN cliente c ON c.id = en.id_cliente
-            LEFT JOIN paciente p ON p.id = en.id_paciente
-            LEFT JOIN estado es ON es.id = en.id_estado
-            LEFT JOIN utilizador uc ON uc.id = en.id_criado_por
-            LEFT JOIN utilizador ua ON ua.id = en.id_aceite_por
-            WHERE en.id = %s
-        """, [id_encomenda])
-        linha = cursor.fetchone()
+            SELECT es.descricao, COUNT(*)
+            FROM pedido_trabalho pt
+            LEFT JOIN estado es ON es.id = pt.id_estado
+            GROUP BY es.descricao
+        """)
+        linhas = cursor.fetchall()
 
-    if linha is None:
+    por_estado = {nome: total for nome, total in linhas}
+    n = lambda *nomes: sum(
+        total for nome, total in por_estado.items()
+        if (nome or '').strip().casefold() in nomes
+    )
+
+    por_assumir = n('por iniciar')
+    em_andamento = n('em processamento', 'em prova', 'em revisão', 'em espera')
+    prontos = n('concluído')
+
+    return {
+        'total_no_lab': por_assumir + em_andamento + prontos,
+        'em_andamento': em_andamento,
+        'por_assumir': por_assumir,
+        'prontos': prontos,
+        'por_estado': por_estado,
+    }
+
+
+def listar_trabalhos_do_colaborador(id_colaborador):
+    """'Os meus trabalhos': os que têm uma etapa em aberto atribuída a este colaborador."""
+    with connection.cursor() as cursor:
+        cursor.execute(_TRABALHOS_NUMERADOS + """
+            SELECT n.id, n.id_encomenda, n.numero, tt.descricao, tt.detalhe,
+                   n.dentes, es.descricao, e.data_limite,
+                   COALESCE(c.nome, e.cliente_nome_avulso),
+                   et.designacao, et.ordem,
+                   (SELECT COUNT(*) FROM etapa x
+                     WHERE x.id_tipo_trabalho = n.id_tipo_trabalho),
+                   u.nome, ee.id
+            FROM numerados n
+            JOIN execucao_etapa ee ON ee.id_pedido_trabalho = n.id
+                                  AND ee.data_fim IS NULL
+                                  AND ee.id_colaborador = %s
+            JOIN encomenda e ON e.id = n.id_encomenda
+            LEFT JOIN cliente c ON c.id = e.id_cliente
+            LEFT JOIN tipo_trabalho tt ON tt.id = n.id_tipo_trabalho
+            LEFT JOIN estado es ON es.id = n.id_estado
+            LEFT JOIN etapa et ON et.id = ee.id_etapa
+            LEFT JOIN utilizador u ON u.id = ee.id_colaborador
+            ORDER BY e.data_limite NULLS LAST, n.id
+        """, [id_colaborador])
+        linhas = cursor.fetchall()
+
+    return [
+        {
+            'id': l[0],
+            'codigo': codigo_trabalho(l[1], l[2]),
+            'id_encomenda': l[1],
+            'codigo_encomenda': codigo_encomenda(l[1]),
+            'tipo_trabalho': l[3],
+            'categoria': l[4],
+            'dentes': l[5],
+            'estado': l[6],
+            'grupo': grupo_do_estado(l[6]),
+            'prazo': l[7],
+            'cliente_nome': l[8],
+            'etapa': l[9],
+            'numero_etapa': l[10],
+            'total_etapas': l[11],
+            'responsavel': l[12],
+            'id_execucao_atual': l[13],
+        }
+        for l in linhas
+    ]
+
+
+def obter_trabalho_detalhe(id_trabalho):
+    """Tudo o que o ecrã de detalhe de um trabalho precisa. None se não existir."""
+    with connection.cursor() as cursor:
+        cursor.execute(_TRABALHOS_NUMERADOS + """
+            SELECT n.id, n.id_encomenda, n.numero,
+                   tt.descricao, tt.detalhe,
+                   n.e_digital, n.material_da_clinica, n.material_desc,
+                   n.material_qtd, n.material_obs, m.nome,
+                   n.cor, n.dentes, n.data_proxima_consulta,
+                   es.descricao,
+                   e.data_limite, e.medico_nome,
+                   COALESCE(c.nome, e.cliente_nome_avulso),
+                   (SELECT COUNT(*) FROM etapa x
+                     WHERE x.id_tipo_trabalho = n.id_tipo_trabalho),
+                   atual.id, atual.designacao, atual.ordem,
+                   atual.responsavel, atual.data_inicio,
+                   (SELECT MAX(COALESCE(ee.data_fim, ee.data_inicio))
+                      FROM execucao_etapa ee
+                     WHERE ee.id_pedido_trabalho = n.id)
+            FROM numerados n
+            JOIN encomenda e ON e.id = n.id_encomenda
+            LEFT JOIN cliente c ON c.id = e.id_cliente
+            LEFT JOIN tipo_trabalho tt ON tt.id = n.id_tipo_trabalho
+            LEFT JOIN estado es ON es.id = n.id_estado
+            LEFT JOIN material m ON m.id = n.id_material
+            LEFT JOIN LATERAL (
+                SELECT ee.id, ee.data_inicio, et.designacao, et.ordem, u.nome AS responsavel
+                FROM execucao_etapa ee
+                JOIN etapa et ON et.id = ee.id_etapa
+                LEFT JOIN utilizador u ON u.id = ee.id_colaborador
+                WHERE ee.id_pedido_trabalho = n.id AND ee.data_fim IS NULL
+                ORDER BY ee.id DESC LIMIT 1
+            ) atual ON TRUE
+            WHERE n.id = %s
+        """, [id_trabalho])
+        t = cursor.fetchone()
+
+    if t is None:
         return None
 
     return {
-        'id': linha[0],
-        'referencia': linha[1],
-        'id_cliente': linha[2],
-        'cliente': linha[3],
-        'cliente_nif': linha[4],
-        'cliente_telefone': linha[5],
-        'morada': linha[6],
-        'medico': linha[7],
-        'paciente': linha[8],
-        'paciente_sexo': linha[9],
-        'paciente_idade': linha[10],
-        'observacoes': linha[11],
-        'motivo_standby': linha[12],
-        'data_criacao': linha[13],
-        'data_aceitacao': linha[14],
-        'prazo_dias_uteis': linha[15],
-        'data_limite': linha[16],
-        'data_finalizacao': linha[17],
-        'id_estado': linha[18],
-        'estado': linha[19],
-        'criado_por': linha[20],
-        'aceite_por': linha[21],
+        'id': t[0],
+        'codigo': codigo_trabalho(t[1], t[2]),
+        'id_encomenda': t[1],
+        'codigo_encomenda': codigo_encomenda(t[1]),
+        'tipo_trabalho': t[3],
+        'descricao': t[4],
+        'natureza': 'Digital' if t[5] else 'Físico',
+        'origem_material': 'Clínica' if t[6] else 'Laboratório',
+        'material': t[10] or t[7],
+        'material_qtd': t[8],
+        'material_obs': t[9],
+        'cor': t[11],
+        'dentes': t[12],
+        'data_proxima_consulta': t[13],
+        'estado': t[14],
+        'grupo': grupo_do_estado(t[14]),
+        'prazo': t[15],
+        'medico_nome': t[16],
+        'cliente_nome': t[17],
+        'total_etapas': t[18],
+        'etapa_atual': None if t[19] is None else {
+            'id_execucao': t[19],
+            'nome': t[20],
+            'numero': t[21],
+            'responsavel': t[22],
+            'inicio': t[23],
+        },
+        'ultima_atividade': t[24],
     }
+
+
+def listar_etapas_do_trabalho(id_trabalho):
+    """A tabela de etapas de um trabalho: nome, responsável, data e estado."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT et.id, et.designacao, et.ordem, et.e_administrativa,
+                   ul.id_execucao, ul.data_inicio, ul.data_fim, ul.responsavel
+            FROM pedido_trabalho pt
+            JOIN etapa et ON et.id_tipo_trabalho = pt.id_tipo_trabalho
+            LEFT JOIN LATERAL (
+                SELECT ee.id AS id_execucao, ee.data_inicio, ee.data_fim, u.nome AS responsavel
+                FROM execucao_etapa ee
+                LEFT JOIN utilizador u ON u.id = ee.id_colaborador
+                WHERE ee.id_pedido_trabalho = pt.id AND ee.id_etapa = et.id
+                ORDER BY ee.id DESC LIMIT 1
+            ) ul ON TRUE
+            WHERE pt.id = %s
+            ORDER BY et.ordem, et.id
+        """, [id_trabalho])
+        linhas = cursor.fetchall()
+
+    etapas = []
+    for l in linhas:
+        if l[6] is not None:
+            estado = 'concluida'
+        elif l[4] is not None:
+            estado = 'em_curso'
+        else:
+            estado = 'por_iniciar'
+
+        etapas.append({
+            'id': l[0],
+            'nome': l[1],
+            'ordem': l[2],
+            'administrativa': l[3],
+            'id_execucao': l[4],
+            'responsavel': l[7],
+            'data': l[6] or l[5],
+            'estado': estado,
+        })
+
+    return etapas
+
+# ==============================================================
+# PERFIL DO UTILIZADOR AUTENTICADO PARA MOBILE
+# ==============================================================
+
+def obter_perfil(id_utilizador):
+    """Dados do próprio utilizador. Para clientes inclui NIF, telefone e moradas."""
+    utilizador = obter_utilizador(id_utilizador)
+
+    if utilizador is None:
+        return None
+
+    perfil = {
+        'id': utilizador[0],
+        'nome': utilizador[1],
+        'email': utilizador[2],
+        'telefone': utilizador[3],
+        'cargo': utilizador[4],
+        'id_tipo_utilizador': utilizador[6],
+        'cliente': None,
+    }
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id, nif, telefone
+            FROM cliente
+            WHERE id_utilizador = %s
+        """, [id_utilizador])
+        cliente = cursor.fetchone()
+
+        if cliente is not None:
+            cursor.execute("""
+                SELECT id, nome_clinica, morada
+                FROM morada
+                WHERE id_cliente = %s
+                ORDER BY id
+            """, [cliente[0]])
+            moradas = cursor.fetchall()
+
+            perfil['cliente'] = {
+                'nif': cliente[1],
+                'telefone': cliente[2],
+                'moradas': [
+                    {'id': m[0], 'nome_clinica': m[1], 'morada': m[2]}
+                    for m in moradas
+                ],
+            }
+
+    return perfil
+
+
+def atualizar_perfil(id_utilizador, email=None, telefone=None, morada=None):
+    """Altera dados do próprio utilizador. Levanta ValueError com a mensagem a mostrar.
+
+    - email: qualquer utilizador
+    - telefone e morada: só clientes (a morada tem de ser do próprio cliente)
+    - morada: {'id': <id da morada>, 'morada': '<novo texto>'}
+    """
+    if email is None and telefone is None and morada is None:
+        raise ValueError('Não indicaste nada para alterar.')
+
+    if email is not None:
+        email = limpar(email)
+        validar_email(email)
+
+        existente = obter_utilizador_por_email(email)
+        if existente is not None and existente[0] != id_utilizador:
+            raise ValueError('Já existe uma conta com este email.')
+
+    if telefone is not None:
+        telefone = limpar(telefone)
+        validar_telefone(telefone)
+
+    if morada is not None:
+        if not isinstance(morada, dict):
+            raise ValueError('Indica o id da morada e o novo texto.')
+
+        id_morada = morada.get('id')
+        texto = limpar(morada.get('morada'))
+
+        if isinstance(id_morada, bool) or not isinstance(id_morada, int):
+            raise ValueError('Indica o id da morada.')
+        if not texto:
+            raise ValueError('A morada não pode estar vazia.')
+        if len(texto) > 255:
+            raise ValueError('A morada não pode ultrapassar 255 caracteres.')
+
+    try:
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+
+                if email is not None:
+                    cursor.execute("""
+                        UPDATE utilizador SET email = %s WHERE id = %s
+                    """, [email, id_utilizador])
+
+                if telefone is not None or morada is not None:
+                    cursor.execute("""
+                        SELECT id FROM cliente WHERE id_utilizador = %s
+                    """, [id_utilizador])
+                    cliente = cursor.fetchone()
+
+                    if cliente is None:
+                        raise ValueError('Só os clientes têm telefone e moradas.')
+
+                    if telefone is not None:
+                        cursor.execute("""
+                            UPDATE cliente SET telefone = %s WHERE id = %s
+                        """, [telefone, cliente[0]])
+
+                    if morada is not None:
+                        # AND id_cliente: só se pode mudar uma morada que é sua.
+                        cursor.execute("""
+                            UPDATE morada SET morada = %s
+                            WHERE id = %s AND id_cliente = %s
+                        """, [texto, id_morada, cliente[0]])
+
+                        if cursor.rowcount == 0:
+                            raise ValueError('Morada não encontrada.')
+    except IntegrityError:
+        raise ValueError('Já existe uma conta com este email.')

@@ -305,10 +305,27 @@ def pendentes(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, AdministradorOuColaborador])
+@permission_classes([IsAuthenticated])
 def resumo(request):
-    """Encomendas com nomes (cliente, estado, tipos de trabalho) e o nº de trabalhos."""
-    return Response(listar_encomendas_resumo())
+    """Encomendas com nomes (cliente, estado, tipos de trabalho) e o nº de trabalhos.
+    Um cliente só vê as suas; o administrador e o colaborador veem todas."""
+    so_do_cliente = request.user.id if request.user.tipo_utilizador == TIPO_CLIENTE else None
+
+    return Response(listar_encomendas_resumo(so_do_cliente))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def detalhe(request, id):
+    """Detalhe de uma encomenda. Um cliente só consegue ver as suas."""
+    so_do_cliente = request.user.id if request.user.tipo_utilizador == TIPO_CLIENTE else None
+
+    encomenda = obter_encomenda_detalhe(id, so_do_cliente)
+
+    if encomenda is None:
+        raise Http404('Encomenda não encontrada.')
+
+    return Response(encomenda)
 
 
 @api_view(['GET'])
