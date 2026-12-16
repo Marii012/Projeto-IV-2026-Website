@@ -62,7 +62,27 @@
 .ped-search-box i { position: absolute; top: 50%; left: 15px; z-index: 1; color: #938D80; transform: translateY(-50%); }
 .ped-search { width: 100%; padding: 0 15px 0 42px; }
 .ped-search::placeholder { color: #9A9086; }
-.ped-situacao { width: 325px; padding: 0 20px; }
+.ped-select {
+    position: relative;
+    flex: 0 0 325px;
+}
+.ped-situacao {
+    width: 100%;
+    padding: 0 38px 0 20px;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+.ped-select-arrow {
+    position: absolute;
+    top: 50%;
+    right: 14px;
+    color: #B28D38;
+    font-size: 13px;
+    transform: translateY(-50%);
+    pointer-events: none;
+    transition: transform 0.25s ease;
+}
 
 .ped-search:focus,
 .ped-situacao:focus { border-color: #C9A84C; box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.15); }
@@ -192,16 +212,41 @@
 .ped-vazio p { margin: 0; }
 
 /* Modal de confirmação */
-.ped-modal { font-family: 'Outfit', sans-serif; border-radius: 0; }
-.ped-modal .modal-title { font-family: 'Playfair Display', Georgia, serif; font-weight: 400; }
-.ped-modal .modal-footer { border-top: 0; gap: 8px; }
-.ped-modal .modal-footer > * { margin: 0; }
-.ped-btn-cancelar { height: 40px; font-size: 0.75rem; color: #5C5248; background: #FFFFFF; border-color: #DDD6CC; }
-.ped-btn-confirmar { height: 40px; font-size: 0.75rem; color: #FFFFFF; background: #D64545; border-color: #D64545; }
+.ped-modal { 
+    font-family: 'Outfit', sans-serif; 
+    border-radius: 0; 
+}
+
+.ped-modal .modal-title { 
+    font-family: 'Playfair Display', Georgia, serif; font-weight: 400; 
+}
+.ped-modal .modal-footer { 
+    border-top: 0; 
+    gap: 8px; 
+}
+.ped-modal .modal-footer > * { 
+    margin: 0; 
+}
+
+.ped-btn-cancelar { 
+    height: 40px; 
+    font-size: 0.75rem; 
+    color: #5C5248; 
+    background: #FFFFFF; 
+    border-color: #DDD6CC; 
+}
+
+.ped-btn-confirmar { 
+    height: 40px; 
+    font-size: 0.75rem; 
+    color: #FFFFFF; 
+    background: #D64545; 
+    border-color: #D64545; 
+}
 
 /* Ecrãs pequenos */
 @media (max-width: 900px) {
     .ped-filtros { flex-direction: column; }
-    .ped-situacao { width: 100%; }
+    .ped-select { flex: 0 0 auto; width: 100%; }
     .ped-row { flex-direction: column; }
 }

@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/pedidos.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/pedidos.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -38,11 +38,14 @@
                    value="{{ pesquisa }}">
         </div>
 
-        <select name="situacao" class="ped-situacao" aria-label="Filtrar por situação">
-            {% for chave, nome in situacoes %}
-                <option value="{{ chave }}" {% if chave == situacao %}selected{% endif %}>{{ nome }}</option>
-            {% endfor %}
-        </select>
+        <div class="ped-select">
+            <select name="situacao" class="ped-situacao" aria-label="Filtrar por situação">
+                {% for chave, nome in situacoes %}
+                    <option value="{{ chave }}" {% if chave == situacao %}selected{% endif %}>{{ nome }}</option>
+                {% endfor %}
+            </select>
+            <i class="bi bi-chevron-down ped-select-arrow" aria-hidden="true"></i>
+        </div>
     </form>
 
     <!-- Lista -->
