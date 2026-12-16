@@ -1,5 +1,8 @@
 import time
+import hashlib
+import hmac
 
+from django.conf import settings
 from django.core import signing
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
@@ -112,3 +115,43 @@ class AutenticacaoToken(BaseAuthentication):
     def authenticate_header(self, request):
         # Faz com que "não autenticado" devolva 401 (e não 403).
         return 'Bearer'
+
+
+# ----- Recuperação de palavra-passe -----
+RESET_SALT = 'api.reset-password'          # sal diferente do login: um token não serve no outro
+RESET_VALIDADE_SEGUNDOS = 60 * 30          # o link dura 30 minutos
+
+
+def _carimbo_reset(utilizador):
+    """Resumo do hash atual da palavra-passe (não se vê o hash no link).
+    Quando a palavra-passe muda, o carimbo muda e o link deixa de servir."""
+    return hmac.new(
+        settings.SECRET_KEY.encode(),
+        (utilizador[3] or '').encode(),
+        hashlib.sha256
+    ).hexdigest()[:24]
+
+
+def gerar_token_reset(utilizador):
+    return signing.dumps(
+        {'id': utilizador[0], 'c': _carimbo_reset(utilizador)},
+        salt=RESET_SALT
+    )
+
+
+def utilizador_do_token_reset(token):
+    """Devolve a linha do utilizador se o link for válido, senão None."""
+    try:
+        dados = signing.loads(token, salt=RESET_SALT, max_age=RESET_VALIDADE_SEGUNDOS)
+        id_utilizador = dados['id']
+        carimbo = dados['c']
+    except (signing.BadSignature, KeyError, TypeError):
+        return None
+
+    utilizador = obter_utilizador(id_utilizador)
+    if utilizador is None or utilizador[7] not in ESTADOS_AUTORIZADOS:
+        return None
+    if not hmac.compare_digest(carimbo, _carimbo_reset(utilizador)):
+        return None   # a palavra-passe já mudou: o link já foi usado
+
+    return utilizador

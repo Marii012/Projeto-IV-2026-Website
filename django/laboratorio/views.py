@@ -196,11 +196,50 @@ def logout(request):
     request.session.flush()
     return redirect('entrar')
 
+
 def recuperar_password(request):
+    if request.method == 'POST':
+        try:
+            resposta = api(
+                'POST', '/auth/esqueci-password/', request,
+                json={'email': request.POST.get('email', '').strip()}
+            )
+            messages.success(request, resposta['mensagem'])
+        except ApiError as erro:
+            messages.error(request, erro.detalhe)
+        return redirect('recuperar_password')
+
     return render(
         request,
-        'laboratorio/auth/recuperar_password.html'
+        'laboratorio/auth/recuperar_password.html',
+        {'mensagens_login': _mensagens_login(request)}
     )
+
+
+def redefinir_password(request, token):
+    """Página do link do email: o token vem no endereço e segue para a API."""
+    pagina = 'laboratorio/auth/redefinir_password.html'
+
+    if request.method == 'POST':
+        try:
+            api(
+                'POST', '/auth/redefinir-password/', request,
+                json={
+                    'token': token,
+                    'password': request.POST.get('password', ''),
+                    'confirmar_password': request.POST.get('confirmar_password', ''),
+                }
+            )
+        except ApiError as erro:
+            messages.error(request, erro.detalhe)
+            return render(
+                request, pagina, {'mensagens_login': _mensagens_login(request)}
+            )
+
+        messages.success(request, 'Palavra-passe alterada com sucesso. Já podes entrar.')
+        return redirect('entrar')
+
+    return render(request, pagina, {'mensagens_login': _mensagens_login(request)})
 
 
 # ==============================================================
@@ -1338,9 +1377,21 @@ def alterar_password(request):
     pagina = 'laboratorio/dashboard/perfil.html'
 
     if request.method == 'POST':
+        if request.POST.get('acao') == 'recuperar_password':
+            try:
+                resposta = api(
+                    'POST', '/auth/esqueci-password/', request,
+                    json={'email': request.POST.get('email', '').strip()}
+                )
+                messages.success(request, resposta['mensagem'])
+            except ApiError as erro:
+                messages.error(request, erro.detalhe)
+            return redirect('alterar_password')
+        
         try:
             resposta = api(
                 'POST', '/auth/alterar-password/', request,
+                
                 json={
                     'password_atual': request.POST.get('password_atual', ''),
                     'password_nova': request.POST.get('password_nova', ''),

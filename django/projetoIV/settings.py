@@ -76,3 +76,20 @@ REST_FRAMEWORK = {
 # Onde o site encontra a API (a mesma app Django, em /api/).
 API_URL = os.environ.get('API_URL', 'http://127.0.0.1:8000/api')
 API_TIMEOUT = 10
+
+# Email. Sem nada no .env, o email aparece no terminal do runserver.
+EMAIL_BACKEND = os.environ.get(
+    'EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() == 'true'
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DEFAULT_FROM_EMAIL', 'Laboratório Catarina Domingos <nao-responder@localhost>'
+)
+
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+DEFAULT_FROM_EMAIL = 'Laboratório Catarina Domingos <nao-responder@localhost>'
+SITE_URL = 'http://127.0.0.1:8000'

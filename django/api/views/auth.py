@@ -1,5 +1,9 @@
+import logging
+
+from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.cache import cache
+from django.core.mail import send_mail
 from django.http import request
 from rest_framework.decorators import (
     api_view, authentication_classes, permission_classes
@@ -7,7 +11,12 @@ from rest_framework.decorators import (
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from api.authentication import gerar_token, ip_do_cliente
+from api.authentication import (
+    gerar_token,
+    gerar_token_reset,
+    ip_do_cliente,
+    utilizador_do_token_reset,
+)
 from api.basedados import (
     ESTADOS_AUTORIZADOS,
     atualizar_password,
@@ -16,6 +25,7 @@ from api.basedados import (
     obter_utilizador,
     obter_utilizador_por_email,
     registar_cliente,
+    validar_email,
     validar_password,
 )
 
@@ -188,3 +198,101 @@ def alterar_password(request):
             obter_utilizador(id_utilizador), lembrar=request.user.lembrar
         ),
     })
+
+
+# ==============================================================
+# RECUPERAÇÃO DE PALAVRA-PASSE
+# esqueci_password: recebe o email e envia o link com o token.
+# redefinir_password: recebe o token e a nova palavra-passe.
+# ==============================================================
+
+logger = logging.getLogger(__name__)
+
+MAX_PEDIDOS_RESET = 3          # pedidos por email (e por IP+email) em 15 minutos
+MAX_PEDIDOS_RESET_IP = 10      # pedidos por IP, com qualquer email
+
+MENSAGEM_ESQUECI = (
+    'Se o email estiver registado, vais receber as instruções '
+    'para definir uma nova palavra-passe.'
+)
+
+
+def _enviar_email_reset(utilizador):
+    link = f"{settings.SITE_URL.rstrip('/')}/redefinir-password/{gerar_token_reset(utilizador)}/"
+    texto = (
+        f'Olá, {utilizador[1]}.\n\n'
+        'Recebemos um pedido para redefinir a palavra-passe da tua conta '
+        'no Laboratório Catarina Domingos.\n\n'
+        f'Para escolheres uma nova palavra-passe abre este link (válido durante 30 minutos):\n{link}\n\n'
+        'Se não foste tu a pedir, ignora este email. A tua palavra-passe não muda.\n'
+    )
+    send_mail(
+        'Recuperar palavra-passe | Laboratório Catarina Domingos',
+        texto, None, [utilizador[2]], fail_silently=False
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def esqueci_password(request):
+    """Pede o email de recuperação. A resposta é sempre a mesma, exista ou não
+    o email, para ninguém descobrir que emails estão registados."""
+    email = limpar(_dados(request).get('email'))
+
+    try:
+        validar_email(email)
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+
+    ip = ip_do_cliente(request)
+    chaves = (
+        (f'reset:{ip}:{email.lower()}', MAX_PEDIDOS_RESET),
+        (f'reset:email:{email.lower()}', MAX_PEDIDOS_RESET),
+        (f'reset:{ip}', MAX_PEDIDOS_RESET_IP),
+    )
+    if any(cache.get(chave, 0) >= maximo for chave, maximo in chaves):
+        return Response({'erro': MENSAGEM_BLOQUEIO}, status=429)
+    for chave, _ in chaves:
+        cache.add(chave, 0, BLOQUEIO_SEGUNDOS)
+        cache.incr(chave)
+
+    utilizador = obter_utilizador_por_email(email)
+    if utilizador and utilizador[7] in ESTADOS_AUTORIZADOS:
+        try:
+            _enviar_email_reset(utilizador)
+        except Exception:
+            # Não se diz ao visitante que falhou (revelava que o email existe).
+            logger.exception('Falha ao enviar o email de recuperação.')
+
+    return Response({'mensagem': MENSAGEM_ESQUECI})
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def redefinir_password(request):
+    """Define a nova palavra-passe a partir do link enviado por email."""
+    dados = _dados(request)
+    token = dados.get('token')
+
+    utilizador = utilizador_do_token_reset(token) if isinstance(token, str) else None
+    if utilizador is None:
+        return Response(
+            {'erro': 'O link é inválido ou já expirou. Pede um novo.'}, status=400
+        )
+
+    password = dados.get('password') or ''
+    confirmar = dados.get('confirmar_password') or ''
+
+    try:
+        validar_password(password, confirmar)
+        if check_password(password, utilizador[3] or ''):
+            raise ValueError('A nova palavra-passe tem de ser diferente da atual.')
+    except ValueError as erro:
+        return Response({'erro': str(erro)}, status=400)
+
+    # Ao mudar o hash, o link usado e todos os tokens de login antigos deixam de servir.
+    atualizar_password(utilizador[0], password)
+
+    return Response({'mensagem': 'Palavra-passe alterada com sucesso.'})

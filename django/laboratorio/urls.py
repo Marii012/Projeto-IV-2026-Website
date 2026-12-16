@@ -7,6 +7,7 @@ urlpatterns = [
     path('contacto/', views.contacto, name='contacto'),
     path('entrar/', views.entrar, name='entrar'),
     path('recuperar-password/', views.recuperar_password, name='recuperar_password'),
+    path('redefinir-password/<str:token>/', views.redefinir_password, name='redefinir_password'),
     path('registo/', views.registo, name='registo'),
     path('logout/', views.logout, name='logout'),
 

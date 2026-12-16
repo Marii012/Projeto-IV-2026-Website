@@ -97,6 +97,8 @@ urlpatterns = [
     path('auth/registo/', auth.registo, name='api_registo'),
     path('auth/eu/', auth.eu, name='api_eu'),
     path('auth/alterar-password/', auth.alterar_password, name='api_alterar_password'),
+    path('auth/esqueci-password/', auth.esqueci_password, name='api_esqueci_password'),
+    path('auth/redefinir-password/', auth.redefinir_password, name='api_redefinir_password'),
 
 
     # Perfil do utilizador autenticado em mobile
