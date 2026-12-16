@@ -9,6 +9,9 @@ from .views import (
     solicitacoes,
     execucoes_etapa,
     servicos,
+    notas,
+    ficheiros,
+    notificações,
 )
 
 urlpatterns = [
@@ -91,4 +94,25 @@ urlpatterns = [
     path('auth/registo/', auth.registo, name='api_registo'),
     path('auth/eu/', auth.eu, name='api_eu'),
     path('auth/alterar-password/', auth.alterar_password, name='api_alterar_password'),
+
+    # Notas
+    path('notas/', notas.listar, name='api_notas'),
+    path('notas/criar/', notas.criar, name='api_criar_nota'),
+    path('notas/<int:id>/', notas.obter, name='api_obter_nota'),
+    path('notas/<int:id>/atualizar/', notas.atualizar, name='api_atualizar_nota'),
+    path('notas/<int:id>/eliminar/', notas.eliminar, name='api_eliminar_nota'),
+
+    # Ficheiros
+    path('ficheiros/', ficheiros.listar, name='api_ficheiros'),
+    path('ficheiros/criar/', ficheiros.criar, name='api_criar_ficheiro'),
+    path('ficheiros/<int:id>/', ficheiros.obter, name='api_obter_ficheiro'),
+    path('ficheiros/<int:id>/atualizar/', ficheiros.atualizar, name='api_atualizar_ficheiro'),
+    path('ficheiros/<int:id>/eliminar/', ficheiros.eliminar, name='api_eliminar_ficheiro'),
+
+    # Notificações
+    path('notificacoes/', notificações.listar, name='api_notificacoes'),
+    path('notificacoes/contar/', notificações.contar, name='api_contar_notificacoes'),
+    path('notificacoes/ler-todas/', notificações.ler_todas, name='api_ler_todas_notificacoes'),
+    path('notificacoes/<int:id>/ler/', notificações.ler, name='api_ler_notificacao'),
+
 ]
