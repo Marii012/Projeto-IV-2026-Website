@@ -495,8 +495,11 @@
                 <p class="trb-modal-ajuda" data-ajuda="interna">Só o laboratório vê esta nota.</p>
                 <p class="trb-modal-ajuda" data-ajuda="externa" hidden>O cliente também vê esta nota.</p>
                 <label class="trb-campo">
-                    <span>Texto</span>
-                    <textarea name="texto" rows="4" maxlength="1000" required></textarea>
+                    <span class="trb-campo-texto">
+                        <span>Texto</span>
+                        <small id="contadorTextoNota">0 / 1000</small>
+                    </span>
+                    <textarea name="texto" rows="8" minlength="1" maxlength="1000" required></textarea>
                 </label>
                 <div class="trb-campo trb-nota-upload">
                     <span>Ficheiros e fotos <em>(opcional)</em></span>
@@ -504,7 +507,7 @@
                         <input type="file" name="anexos" multiple accept="{{ extensoes_anexo_nota }}" data-maximo="{{ maximo_anexos_nota }}">
                         <span class="trb-upload-texto">+ ESCOLHER FICHEIROS</span>
                     </label>
-                    <small class="trb-upload-ajuda">Fotos, PDF, STL, ZIP… até {{ maximo_anexos_nota }} ficheiros de 50 MB cada.</small>
+                    <small class="trb-upload-ajuda">Fotos, PDF, STL, ZIP… até {{ maximo_anexos_nota }} ficheiros de 1 GB cada.</small>
                     <ul class="trb-upload-lista" hidden></ul>
                 </div>
             </div>
@@ -535,6 +538,7 @@
     </div>
 </div>
 {% endif %}
+{% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'laboratorio/js/dashboard/trabalho_detalhe.js' %}"></script>

@@ -573,6 +573,11 @@
     display: none;
 }
 
+.enc-anexo-ajuda {
+    color: #8C8175;
+    font-size: 0.78rem;
+}
+
 .enc-anexo-lista li {
     display: flex;
     align-items: center;

@@ -698,6 +698,7 @@
     // ==========================================================
 
     const anexosPorCampo = new WeakMap();
+    const MAXIMO_MB_ANEXO = 1024;
 
     function chaveFicheiro(f) {
 
@@ -725,8 +726,14 @@
             atuais.map(chaveFicheiro)
         );
 
-        const novos = Array.from(input.files)
-            .filter(f => !chaves.has(chaveFicheiro(f)));
+        const novos = Array.from(input.files).filter(f => {
+            if (chaves.has(chaveFicheiro(f))) return false;
+            if (f.size > MAXIMO_MB_ANEXO * 1024 * 1024) {
+                alert(f.name + ' ultrapassa o limite de 1 GB.');
+                return false;
+            }
+            return true;
+        });
 
         aplicarAnexos(
             input,

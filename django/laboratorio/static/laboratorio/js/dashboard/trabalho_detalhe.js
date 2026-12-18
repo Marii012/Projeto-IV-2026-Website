@@ -21,11 +21,28 @@
     // Nota interna ou externa: o mesmo formulário, conforme a opção escolhida.
     var modalNota = document.getElementById('modalNota');
     if (modalNota) {
+        var campoTexto = modalNota.querySelector('textarea[name="texto"]');
+        var contadorTexto = modalNota.querySelector('#contadorTextoNota');
+        var ajudaAnexos = modalNota.querySelector('.trb-upload-ajuda');
+        var tipoNotaAtual = 'interna';
+
+        function atualizarAjudaAnexos() {
+            var maximo = parseInt(entradaAnexos.dataset.maximo, 10) || 10;
+            var prefixo = tipoNotaAtual === 'externa'
+                ? 'O cliente também vê estes ficheiros.'
+                : 'Fotos, PDF, STL, ZIP…';
+            ajudaAnexos.textContent = prefixo + ' Até ' + maximo + ' ficheiros de 1 GB cada. Selecionados: ' + escolhidos.length + '/' + maximo + '.';
+        }
+
+        campoTexto.addEventListener('input', function () {
+            contadorTexto.textContent = campoTexto.value.length + ' / ' + campoTexto.maxLength;
+        });
+
         // Ficheiros e fotos da nota: mostra os escolhidos e deixa tirar algum.
         var entradaAnexos = modalNota.querySelector('input[name="anexos"]');
         var listaAnexos = modalNota.querySelector('.trb-upload-lista');
         var escolhidos = [];
-        var MAXIMO_MB = 50;
+        var MAXIMO_MB = 1024;
 
         function mostrarAnexos() {
             var dt = new DataTransfer();
@@ -39,7 +56,9 @@
                 var tamanho = document.createElement('small');
                 tamanho.textContent = f.size < 1048576
                     ? Math.max(1, Math.round(f.size / 1024)) + ' KB'
-                    : (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB';
+                    : f.size < 1024 * 1048576
+                        ? (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB'
+                        : (f.size / (1024 * 1048576)).toFixed(1).replace('.', ',') + ' GB';
                 var tirar = document.createElement('button');
                 tirar.type = 'button';
                 tirar.setAttribute('aria-label', 'Tirar ' + f.name);
@@ -49,6 +68,7 @@
                 listaAnexos.appendChild(li);
             });
             listaAnexos.hidden = escolhidos.length === 0;
+            atualizarAjudaAnexos();
         }
 
         entradaAnexos.addEventListener('change', function () {
@@ -56,7 +76,7 @@
             var avisos = [];
             Array.prototype.forEach.call(entradaAnexos.files, function (f) {
                 if (escolhidos.some(function (e) { return e.name === f.name && e.size === f.size; })) return;
-                if (f.size > MAXIMO_MB * 1048576) { avisos.push(f.name + ' ultrapassa os 50 MB.'); return; }
+                if (f.size > MAXIMO_MB * 1048576) { avisos.push(f.name + ' ultrapassa 1 GB.'); return; }
                 if (escolhidos.length >= maximo) { avisos.push('Só podes anexar ' + maximo + ' ficheiros.'); return; }
                 escolhidos.push(f);
             });
@@ -67,6 +87,8 @@
         modalNota.addEventListener('hidden.bs.modal', function () {
             escolhidos = [];
             mostrarAnexos();
+            campoTexto.value = '';
+            contadorTexto.textContent = '0 / ' + campoTexto.maxLength;
         });
 
         modalNota.querySelector('form').addEventListener('submit', function (e) {
@@ -77,14 +99,11 @@
 
         modalNota.addEventListener('show.bs.modal', function (e) {
             var tipo = (e.relatedTarget && e.relatedTarget.dataset.tipoNota) || 'interna';
+            tipoNotaAtual = tipo;
             modalNota.querySelector('input[name="tipo_nota"]').value = tipo;
             modalNota.querySelector('.modal-title').textContent = tipo === 'externa' ? 'Nota externa' : 'Nota interna';
             modalNota.querySelectorAll('[data-ajuda]').forEach(function (p) { p.hidden = p.dataset.ajuda !== tipo; });
-            if (tipo === 'externa') {
-                modalNota.querySelector('.trb-upload-ajuda').textContent = 'O cliente também vê estes ficheiros. Até ' + entradaAnexos.dataset.maximo + ' ficheiros de 50 MB cada.';
-            } else {
-                modalNota.querySelector('.trb-upload-ajuda').textContent = 'Fotos, PDF, STL, ZIP… até ' + entradaAnexos.dataset.maximo + ' ficheiros de 50 MB cada.';
-            }
+            atualizarAjudaAnexos();
         });
     }
 
