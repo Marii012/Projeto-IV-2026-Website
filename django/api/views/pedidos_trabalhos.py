@@ -13,6 +13,10 @@ from api.basedados import (
     listar_pedidos_trabalho_cliente,
     obter_pedido_trabalho,
     obter_pedido_trabalho_cliente,
+    obter_etapas_trabalho,
+    obter_tipo_trabalho,
+    obter_estado,
+    obter_encomenda_detalhe,
 )
 
 
@@ -46,6 +50,7 @@ def listar(request):
     return Response(resultado)
 
 
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def obter(request, id):
@@ -57,9 +62,20 @@ def obter(request, id):
     if trabalho is None:
         raise Http404('Trabalho não encontrado.')
 
+    # Obter as etapas e execuções do trabalho
+    etapas = obter_etapas_trabalho(
+        trabalho[0],
+        trabalho[10]
+    )
+
+    tipo_trabalho = obter_tipo_trabalho(trabalho[10])
+    estado = obter_estado(trabalho[11])
+    encomenda = obter_encomenda_detalhe(trabalho[9])
+
     resultado = {
         'id': trabalho[0],
         'e_digital': trabalho[1],
+        'material': trabalho[3] if not trabalho[2] else "Material da clínica",
         'material_da_clinica': trabalho[2],
         'material_desc': trabalho[3],
         'material_qtd': trabalho[4],
@@ -69,11 +85,18 @@ def obter(request, id):
         'data_proxima_consulta': trabalho[8],
         'id_encomenda': trabalho[9],
         'id_tipo_trabalho': trabalho[10],
+        'tipo_trabalho': tipo_trabalho[1] if tipo_trabalho else None,
         'id_estado': trabalho[11],
-        'id_material': trabalho[12]
+        'estado': estado[1] if estado else None,
+        'id_material': trabalho[12],
+        'etapas': etapas,
+        'paciente': encomenda['paciente'] if encomenda else None,
+        'medico': encomenda['medico'] if encomenda else None,
+        'prazo': encomenda['data_limite'] if encomenda else None,
     }
 
     return Response(resultado)
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

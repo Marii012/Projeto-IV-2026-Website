@@ -137,10 +137,6 @@
     transition: background 0.2s;
 }
 
-.enc-row:nth-child(even) {
-    background: #FBF9F6;
-}
-
 .enc-row:last-child {
     border-bottom: none;
 }
@@ -188,6 +184,7 @@
     align-items: center;
     justify-content: center;
     padding: 3px 11px;
+    border-radius: 4px;
     font-size: 0.7rem;
     font-weight: 400;
     white-space: nowrap;

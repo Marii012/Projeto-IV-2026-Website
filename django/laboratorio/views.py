@@ -874,16 +874,18 @@ LISTA_POR_TIPO = {
 }
 
 
-def _passo_trabalho(estado):
-    """Em que passo (1 a 4) está o trabalho, pela descrição do estado."""
-    texto = (estado or '').lower()
-    if 'conclu' in texto or 'entreg' in texto:
-        return 5          # todos os passos feitos
-    if 'prova' in texto:
-        return 3
-    if any(parte in texto for parte in ('process', 'produ', 'curso', 'execu', 'espera', 'standby')):
-        return 2
-    return 1
+def _passo_trabalho(id_estado):
+    """Determina o passo da barra de progresso através do ID do estado."""
+    estados = {
+        5: 1,   # Por iniciar
+        6: 2,   # Em processamento
+        7: 2,   # Em espera
+        8: 3,   # Em prova
+        9: 5,   # Concluído
+        10: 5,  # Entrega
+    }
+
+    return estados.get(id_estado, 1)
 
 
 def _passos(nomes, atual):
@@ -1097,7 +1099,7 @@ def encomenda_detalhe(request, id):
     trabalhos = encomenda.pop('trabalhos', [])
     for numero, trabalho in enumerate(trabalhos, start=1):
         trabalho['referencia'] = f"#TRB-{str(encomenda['id']).zfill(3)}-{numero:02d}"
-        trabalho['passo'] = _passo_trabalho(trabalho.get('estado'))
+        trabalho['passo'] = _passo_trabalho(trabalho.get('id_estado'))
         trabalho['passos'] = _passos(PASSOS_TRABALHO, trabalho['passo'])
         trabalho['classe_estado'] = _classe_estado(trabalho.get('estado'))
         dentes = ', '.join(d.strip() for d in (trabalho.get('dentes') or '').split(',') if d.strip())
@@ -1149,6 +1151,7 @@ def encomenda_detalhe(request, id):
             'url_voltar': reverse(LISTA_POR_TIPO.get(tipo, 'entrar')),
         }
     )
+    
 
 @requer_tipo(1, 2, 3)
 def trabalho_detalhe(request, id):
@@ -1261,16 +1264,16 @@ def trabalho_detalhe(request, id):
         return redirect(f"{reverse('trabalho_detalhe', args=[id])}?separador={separador}")
 
     try:
-        trabalho = api('GET', f'/trabalhos/{id}/detalhe/', request)
+        trabalho = api('GET', f'/trabalhos/{id}/', request)
     except ApiError as erro:
         if erro.status == 401:
             return _sessao_invalida(request)
         messages.error(request, erro.detalhe)
         return redirect(LISTA_POR_TIPO.get(tipo, 'entrar'))
 
-    trabalho['referencia'] = f"#TRB-{str(trabalho['id_encomenda']).zfill(3)}-{trabalho['numero']:02d}"
+    trabalho['referencia'] = f"#TRB-{str(trabalho['id_encomenda']).zfill(3)}"
     trabalho['classe_estado'] = _classe_estado(trabalho.get('estado'))
-    passo = _passo_trabalho(trabalho.get('estado'))
+    passo = _passo_trabalho(trabalho.get('id_estado'))
     concluido = passo == 5
     em_espera = 'espera' in (trabalho.get('estado') or '').lower()
 

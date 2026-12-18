@@ -507,6 +507,96 @@ def obter_etapa(id):
         return cursor.fetchone()
 
 
+def obter_etapas_trabalho(id_trabalho, id_tipo_trabalho):
+    # Obter as etapas configuradas para o serviço
+    servicos = listar_servicos_com_etapas()
+
+    servico = next(
+        (s for s in servicos if s['id'] == id_tipo_trabalho),
+        None
+    )
+
+    if servico is None:
+        return []
+
+    # Obter apenas as execuções deste trabalho
+    execucoes = [
+        e for e in listar_execucoes_etapa()
+        if e[3] == id_trabalho
+    ]
+
+    # Obter os nomes dos colaboradores
+    ids_colaboradores = list({
+        e[5] for e in execucoes if e[5] is not None
+    })
+
+    colaboradores = {}
+
+    if ids_colaboradores:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT id, nome
+                FROM utilizador
+                WHERE id = ANY(%s)
+            """, [ids_colaboradores])
+
+            colaboradores = dict(cursor.fetchall())
+
+    resultado = []
+    anterior_concluida = True
+    etapa_anterior = None
+
+    for etapa in servico['etapas']:
+        execucoes_etapa = [
+            e for e in execucoes if e[4] == etapa['id']
+        ]
+
+        # Considerar a execução mais recente
+        execucao = (
+            execucoes_etapa[-1] if execucoes_etapa else None
+        )
+
+        dados = {
+            'id': etapa['id'],
+            'designacao': etapa['designacao'],
+            'ordem': etapa['ordem'],
+            'e_administrativa': etapa['e_administrativa'],
+            'id_execucao': None,
+            'id_responsavel': None,
+            'responsavel': None,
+            'data_inicio': None,
+            'data_fim': None,
+        }
+
+        if execucao:
+            dados['id_execucao'] = execucao[0]
+            dados['data_inicio'] = execucao[1]
+            dados['data_fim'] = execucao[2]
+            dados['id_responsavel'] = execucao[5]
+            dados['responsavel'] = colaboradores.get(execucao[5])
+
+            if execucao[2] is not None:
+                dados['situacao'] = 'concluida'
+            else:
+                dados['situacao'] = 'em_curso'
+
+        elif anterior_concluida:
+            dados['situacao'] = 'disponivel'
+
+        else:
+            dados['situacao'] = 'bloqueada'
+
+        if dados['situacao'] == 'bloqueada':
+            dados['bloqueado_por'] = etapa_anterior
+
+        resultado.append(dados)
+
+        anterior_concluida = dados['situacao'] == 'concluida'
+        etapa_anterior = etapa['designacao']
+
+    return resultado
+
+
 def inserir_etapa(
     designacao, ordem, e_administrativa,
     limite_cancelamento, id_tipo_trabalho
