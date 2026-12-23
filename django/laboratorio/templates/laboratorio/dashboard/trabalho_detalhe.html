@@ -86,30 +86,32 @@
                             EM ESPERA
                         </button>
 
-                        <!-- O mesmo botão assume a etapa e, depois de assumida, conclui-a -->
                         {% if etapas_em_curso and not em_espera %}
-                            <button type="button" class="trb-btn trb-btn-assumir" data-bs-toggle="modal" data-bs-target="#modalConcluirEtapa">
-                                CONCLUIR ETAPA
+                            <button type="button" class="trb-btn trb-btn-assumir" disabled title="Esta etapa já está em curso">
+                                ASSUMIR ETAPA
                             </button>
-                        {% elif ha_etapas_em_curso and not em_espera %}
-                            <button type="button" class="trb-btn trb-btn-assumir" disabled title="{{ com_outra_pessoa }}">
-                                CONCLUIR ETAPA
+                        {% elif em_espera %}
+                            <button type="button" class="trb-btn trb-btn-assumir" disabled title="Retoma o trabalho antes de assumir uma etapa">
+                                ASSUMIR ETAPA
                             </button>
                         {% else %}
                             <button type="button" class="trb-btn trb-btn-assumir" data-bs-toggle="modal" data-bs-target="#modalAssumir"
                                     {% if com_outra_pessoa %}disabled title="{{ com_outra_pessoa }}"{% elif not etapas_assumiveis %}disabled title="Não há etapas que se possam assumir agora"{% endif %}>
-                                {% if em_espera %}RETOMAR ETAPA{% else %}ASSUMIR ETAPA{% endif %}
+                                ASSUMIR ETAPA
                             </button>
                         {% endif %}
 
-                        <!-- Conclui o trabalho todo (as etapas em curso ficam concluídas) -->
-                        <form method="POST" class="trb-acao-form"
-                              data-confirmar="{% if etapas_por_concluir %}Ainda {{ etapas_por_concluir|pluralize:"falta,faltam" }} {{ etapas_por_concluir }} etapa{{ etapas_por_concluir|pluralize }} por concluir. Dar o trabalho {{ trabalho.referencia }} como concluído na mesma?{% else %}Dar o trabalho {{ trabalho.referencia }} como concluído?{% endif %}">
-                            {% csrf_token %}
-                            <input type="hidden" name="acao" value="concluir_trabalho">
-                            <button type="submit" class="trb-btn trb-btn-concluir"
-                                    {% if com_outra_pessoa %}disabled title="{{ com_outra_pessoa }}"{% endif %}>CONCLUIR TRABALHO</button>
-                        </form>
+                        {% if etapas_em_curso and not em_espera %}
+                            <button type="button" class="trb-btn trb-btn-concluir"
+                                    data-bs-toggle="modal" data-bs-target="#modalConcluirEtapa"
+                                    {% if com_outra_pessoa %}disabled title="{{ com_outra_pessoa }}"{% endif %}>
+                                CONCLUIR
+                            </button>
+                        {% else %}
+                            <button type="button" class="trb-btn trb-btn-concluir" disabled title="Assume uma etapa antes de a concluir">
+                                CONCLUIR
+                            </button>
+                        {% endif %}
                     </div>
                 {% endif %}
             </section>

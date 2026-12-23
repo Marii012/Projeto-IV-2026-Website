@@ -68,6 +68,11 @@
                     <i class="bi bi-clipboard-check"></i>
                 </span>
                 <span>Pedidos</span>
+                {% if request.pedidos_pendentes %}
+                    <span class="badge rounded-pill bg-danger ms-auto">
+                        {{ request.pedidos_pendentes }}
+                    </span>
+                {% endif %}
             </a>
             
             <a

@@ -289,15 +289,15 @@
 }
 
 .trb-btn-espera {
-    color: #E07B00;
+    color: #C62828;
     background: #FFFFFF;
-    border-color: #F2D25C;
+    border-color: #C62828;
 }
 
 .trb-btn-assumir {
-    color: #C9A84C;
-    background: transparent;
-    border-color: #C9A84C;
+    color: #E58A24;
+    background: #FFFFFF;
+    border-color: #E58A24;
 }
 
 .trb-btn-concluir {
@@ -307,12 +307,14 @@
 }
 
 .trb-btn-espera:hover:not(:disabled) {
-    background: #FFF6E3;
+    color: #FFFFFF;
+    background: #C62828;
 }
 
 .trb-btn-assumir:hover:not(:disabled) {
     color: #FFFFFF;
-    background: #C9A84C;
+    background: #E58A24;
+    border-color: #E58A24;
 }
 
 .trb-btn-concluir:hover:not(:disabled) {

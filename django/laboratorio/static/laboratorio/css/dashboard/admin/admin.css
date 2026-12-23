@@ -95,6 +95,10 @@
     font-weight: 500;
 }
 
+.adm-trabalhos > .colab-filters-bar {
+    margin-bottom: 20px;
+}
+
 /* Filtros */
 .adm-filtros {
     display: grid;

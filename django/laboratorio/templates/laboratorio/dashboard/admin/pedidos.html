@@ -20,6 +20,11 @@
                class="ped-tab {% if chave == separador %}active{% endif %}"
                {% if chave == separador %}aria-current="page"{% endif %}>
                 {{ nome }}
+                {% if chave == 'clientes' %}({{ contagens_separadores.clientes }})
+                {% elif chave == 'encomendas' %}({{ contagens_separadores.encomendas }})
+                {% elif chave == 'reabertura' %}({{ contagens_separadores.reabertura }})
+                {% elif chave == 'cancelamentos' %}({{ contagens_separadores.cancelamentos }})
+                {% endif %}
             </a>
         {% endfor %}
     </nav>

@@ -449,14 +449,16 @@
                         consulta ? 'Consulta: ' + consulta : ''
                     ]),
 
-                    linha(
-                        [
-                            'Material: ' +
-                            origem.charAt(0) +
-                            origem.slice(1).toLowerCase()
-                        ],
-                        'enc-resumo-linha enc-resumo-suave'
-                    )
+                    origem
+                        ? linha(
+                            [
+                                'Material: ' +
+                                origem.charAt(0) +
+                                origem.slice(1).toLowerCase()
+                            ],
+                            'enc-resumo-linha enc-resumo-suave'
+                        )
+                        : null
 
                 ].forEach(l => l && c.appendChild(l));
 
@@ -966,7 +968,7 @@
 
             mostrarErro(
                 passoAtual === 2
-                    ? 'Em cada trabalho escolhe a natureza, a origem do material e os dentes (no digital, anexa pelo menos um ficheiro).'
+                    ? 'Em cada trabalho escolhe a natureza e preenche os campos obrigatórios; indica os dentes e, no digital, anexa pelo menos um ficheiro.'
                     : 'Preenche todos os campos deste passo.'
             );
 

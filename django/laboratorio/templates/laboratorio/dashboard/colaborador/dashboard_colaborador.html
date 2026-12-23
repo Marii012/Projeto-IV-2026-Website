@@ -7,6 +7,7 @@
 
 {% block extra_css %}
     <link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/colaborador/colaborador.css' %}">
+    <link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/admin.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -118,17 +119,6 @@
                     <i class="bi bi-chevron-down colab-filter-arrow"></i>
                 </div>
             
-                <!-- Filtro visual com prioridades estáticas -->
-                <div class="colab-filter-wrapper">
-                    <select class="colab-filter-select" aria-label="Prioridade (opções estáticas)">
-                        <option selected>Todas as prioridades</option>
-                        <option>Alta</option>
-                        <option>Média</option>
-                        <option>Baixa</option>
-                    </select>
-                    <i class="bi bi-chevron-down colab-filter-arrow"></i>
-                </div>
-
                 <!-- Filtro: Estado -->
                 <div class="colab-filter-wrapper">
                     <select name="estado" class="colab-filter-select" aria-label="Filtrar por estado">
@@ -172,77 +162,52 @@
         {% endif %}
 
         {% if not erro_trabalhos and trabalhos_recentes %}
-            <div class="colab-cards-list">
+            <div>
                 {% for trabalho in trabalhos_recentes %}
-                    <article class="colab-job-card">
-
-                        <!-- Coluna 1: Identificação do trabalho, clínica e equipa -->
-                        <div class="colab-job-left">
-                            <div class="colab-job-icon-box" aria-hidden="true">
-                                <i class="bi bi-tooth" aria-hidden="true"></i>
-                            </div>
-
-                            <div class="colab-job-details">
-                                <div class="colab-job-top-line">
-                                    <span class="colab-job-ref">TRB-{{ trabalho.id|stringformat:"03d" }}</span>
-                                    <span class="colab-status-pill">Estado {{ trabalho.id_estado }}</span>
+                    <article class="adm-cartao">
+                        <div class="adm-cartao-trabalho">
+                            <span class="adm-cartao-icone" aria-hidden="true">{% include 'laboratorio/components/icone_dente.svg' %}</span>
+                            <div class="adm-cartao-dados">
+                                <div class="adm-cartao-topo">
+                                    <a href="{% url 'trabalho_detalhe' trabalho.id %}" class="adm-ref">
+                                        TRB-{{ trabalho.id_encomenda|stringformat:"03d" }}-{{ trabalho.id|stringformat:"02d" }}
+                                    </a>
+                                    {% if trabalho.estado %}
+                                        <span class="adm-estado {{ trabalho.classe_estado }}">{{ trabalho.estado }}</span>
+                                    {% endif %}
                                 </div>
-
-                                <p class="colab-job-subtitle">
-                                    Prótese Fixa · Dentes 14, 15, 16
+                                <p class="adm-descricao">
+                                    {{ trabalho.tipo_trabalho }}{% if trabalho.dentes %} · Dentes {{ trabalho.dentes }}{% endif %}
                                 </p>
-
-                                <div class="colab-job-meta">
-                                    <div class="colab-meta-row">
-                                        <i class="bi bi-building colab-meta-icon" aria-hidden="true"></i>
-                                        <span>Clínica Dentária Central</span>
-                                    </div>
-                                    <div class="colab-meta-row">
-                                        <i class="bi bi-person colab-meta-icon" aria-hidden="true"></i>
-                                        <span>João Pereira <span aria-hidden="true">•</span> Dr. João Silva</span>
-                                    </div>
-                                </div>
+                                <p class="adm-meta"><i class="bi bi-building" aria-hidden="true"></i>{{ trabalho.cliente }}</p>
+                                {% if trabalho.medico %}
+                                    <p class="adm-meta"><i class="bi bi-person" aria-hidden="true"></i>{{ trabalho.medico }}</p>
+                                {% endif %}
                             </div>
                         </div>
 
-                        <!-- Coluna 2: Etapa disponível -->
-                        <div class="colab-job-center">
-                            <span class="colab-stage-badge">ETAPA DISPONÍVEL</span>
-
-                            <div class="colab-stage-main">
-                                <span class="colab-stage-number">1</span>
-                                <h3 class="colab-stage-name">CAD/CAM</h3>
+                        <div class="adm-cartao-etapa">
+                            <span class="adm-situacao disponivel">ETAPA DISPONÍVEL</span>
+                            <div class="adm-etapa">
+                                <span class="adm-etapa-numero">{{ trabalho.etapa_disponivel.ordem|default:"1" }}</span>
+                                <strong>{{ trabalho.etapa_disponivel.designacao|default:"Etapa disponível" }}</strong>
                             </div>
                         </div>
 
-                        <!-- Coluna 3: Prazo, prioridade e ação -->
-                        <div class="colab-job-right">
-                            <div class="colab-right-info">
-                                <div class="colab-info-item">
-                                    <div class="colab-info-label">
-                                        <i class="bi bi-calendar-event colab-info-icon" aria-hidden="true"></i>
-                                        <span>Prazo</span>
-                                    </div>
-                                    <div class="colab-info-value">Hoje · 16:00</div>
+                        <div class="adm-cartao-acao">
+                            <dl class="adm-info">
+                                <div>
+                                    <dt><i class="bi bi-calendar-event" aria-hidden="true"></i>Prazo</dt>
+                                    <dd>{{ trabalho.prazo|default:"Sem prazo" }}</dd>
                                 </div>
-
-                                <div class="colab-info-item">
-                                    <div class="colab-info-label">
-                                        <i class="bi bi-star colab-info-icon" aria-hidden="true"></i>
-                                        <span>Prioridade</span>
-                                    </div>
-                                    <span class="colab-priority-pill is-alta">Alta</span>
-                                </div>
-                            </div>
-
-                            <form method="post" action="#" class="colab-action-form">
+                            </dl>
+                            <form method="post" action="{% url 'dashboard_colaborador' %}" class="colab-action-form">
                                 {% csrf_token %}
-                                <button type="submit" class="colab-btn-assume">
-                                    ASSUMIR ETAPA
-                                </button>
+                                <input type="hidden" name="acao" value="assumir">
+                                <input type="hidden" name="id_trabalho" value="{{ trabalho.id }}">
+                                <button type="submit" class="adm-btn">ASSUMIR ETAPA</button>
                             </form>
                         </div>
-
                     </article>
                 {% endfor %}
             </div>

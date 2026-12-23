@@ -16,9 +16,13 @@
     <!-- Cabeçalho -->
     <header class="cliente-header">
         <div>
-            <h1 class="cliente-heading">Olá, Clínica</h1>
+            <h1 class="cliente-heading">Olá, {{ request.session.utilizador_nome|default:"Cliente" }}</h1>
         </div>
     </header>
+
+    {% if erro_dashboard %}
+        <div class="cliente-dashboard-error" role="alert">{{ erro_dashboard }}</div>
+    {% endif %}
 
     <!-- Indicadores -->
     <section class="cliente-stats">
@@ -29,7 +33,7 @@
             </div>
             <div class="cliente-stat-info">
                 <span class="cliente-stat-label">Avaliação</span>
-                <p class="cliente-stat-value">1</p>
+                <p class="cliente-stat-value">{{ total_avaliacao }}</p>
             </div>
         </article>
 
@@ -39,7 +43,7 @@
             </div>
             <div class="cliente-stat-info">
                 <span class="cliente-stat-label">Em produção</span>
-                <p class="cliente-stat-value">1</p>
+                <p class="cliente-stat-value">{{ total_producao }}</p>
             </div>
         </article>
 
@@ -49,7 +53,7 @@
             </div>
             <div class="cliente-stat-info">
                 <span class="cliente-stat-label">Entrega</span>
-                <p class="cliente-stat-value">1</p>
+                <p class="cliente-stat-value">{{ total_entrega }}</p>
             </div>
         </article>
 
@@ -89,6 +93,7 @@
                     <option value="avaliacao">Avaliação</option>
                     <option value="producao">Em produção</option>
                     <option value="entrega">Entrega</option>
+                    <option value="recusada">Recusada</option>
                 </select>
                 <i class="bi bi-chevron-down"></i>
             </div>
@@ -97,152 +102,59 @@
         <!-- Lista de encomendas -->
         <div class="cliente-orders-list">
 
-            <!-- Encomenda 001 -->
-            <article class="cliente-order-card" data-estado="producao">
-
+            {% for encomenda in encomendas_recentes %}
+            <a class="cliente-order-card"
+               href="{% url 'encomenda_detalhe' encomenda.id %}"
+               aria-label="Ver encomenda {{ encomenda.referencia }}"
+               data-estado="{{ encomenda.classe_fase }}">
                 <div class="cliente-order-top">
                     <div>
-                        <span class="cliente-order-reference">ENC-001</span>
-                        <span class="cliente-order-status producao">Em produção</span>
+                        <span class="cliente-order-reference">{{ encomenda.referencia }}</span>
+                        <span class="cliente-order-status {{ encomenda.classe_fase }}">{{ encomenda.fase }}</span>
                     </div>
                     <i class="bi bi-chevron-right cliente-order-arrow"></i>
                 </div>
 
                 <div class="cliente-order-progress">
-                    <div class="cliente-progress-step concluido">
-                        <span class="cliente-step-circle">
-                            <i class="bi bi-check"></i>
-                        </span>
-                        <span>Avaliação</span>
-                    </div>
-
-                    <div class="cliente-progress-line ativo"></div>
-
-                    <div class="cliente-progress-step atual">
-                        <span class="cliente-step-circle">2</span>
-                        <span>Produção</span>
-                    </div>
-
-                    <div class="cliente-progress-line"></div>
-
-                    <div class="cliente-progress-step">
-                        <span class="cliente-step-circle">3</span>
-                        <span>Entrega</span>
-                    </div>
+                    {% for passo in encomenda.passos %}
+                        <div class="cliente-progress-step {% if passo.situacao == 'feito' %}concluido{% elif passo.situacao == 'atual' %}atual{% endif %}">
+                            <span class="cliente-step-circle">
+                                {% if passo.situacao == 'feito' %}
+                                    <i class="bi bi-check"></i>
+                                {% else %}
+                                    {{ forloop.counter }}
+                                {% endif %}
+                            </span>
+                            <span>{{ passo.nome }}</span>
+                        </div>
+                        {% if not forloop.last %}
+                            <div class="cliente-progress-line {% if passo.situacao == 'feito' %}ativo{% endif %}"></div>
+                        {% endif %}
+                    {% endfor %}
                 </div>
 
                 <div class="cliente-order-bottom">
                     <div class="cliente-order-patient">
                         <i class="bi bi-person"></i>
-                        <strong>Maria Conceição</strong>
+                        <strong>{{ encomenda.paciente|default:"—" }}</strong>
                     </div>
 
                     <div class="cliente-order-deadline">
                         <i class="bi bi-calendar-event"></i>
-                        <span>Prazo: 28 Set 2024</span>
+                        <span>Prazo: {{ encomenda.prazo }}</span>
                     </div>
                 </div>
-
-            </article>
-
-            <!-- Encomenda 006 -->
-            <article class="cliente-order-card" data-estado="avaliacao">
-
-                <div class="cliente-order-top">
-                    <div>
-                        <span class="cliente-order-reference">ENC-006</span>
-                        <span class="cliente-order-status avaliacao">Avaliação</span>
-                    </div>
-                    <i class="bi bi-chevron-right cliente-order-arrow"></i>
-                </div>
-
-                <div class="cliente-order-progress">
-                    <div class="cliente-progress-step atual">
-                        <span class="cliente-step-circle">1</span>
-                        <span>Avaliação</span>
-                    </div>
-
-                    <div class="cliente-progress-line"></div>
-
-                    <div class="cliente-progress-step">
-                        <span class="cliente-step-circle">2</span>
-                        <span>Produção</span>
-                    </div>
-
-                    <div class="cliente-progress-line"></div>
-
-                    <div class="cliente-progress-step">
-                        <span class="cliente-step-circle">3</span>
-                        <span>Entrega</span>
-                    </div>
-                </div>
-
-                <div class="cliente-order-bottom">
-                    <div class="cliente-order-patient">
-                        <i class="bi bi-person"></i>
-                        <strong>Miguel Santos</strong>
-                    </div>
-
-                    <div class="cliente-order-deadline">
-                        <i class="bi bi-calendar-event"></i>
-                        <span>Prazo: 15 Out 2024</span>
-                    </div>
-                </div>
-
-            </article>
-
-            <!-- Encomenda 007 -->
-            <article class="cliente-order-card" data-estado="entrega">
-
-                <div class="cliente-order-top">
-                    <div>
-                        <span class="cliente-order-reference">ENC-007</span>
-                        <span class="cliente-order-status entrega">Entrega</span>
-                    </div>
-                    <i class="bi bi-chevron-right cliente-order-arrow"></i>
-                </div>
-
-                <div class="cliente-order-progress">
-                    <div class="cliente-progress-step concluido">
-                        <span class="cliente-step-circle">
-                            <i class="bi bi-check"></i>
-                        </span>
-                        <span>Avaliação</span>
-                    </div>
-
-                    <div class="cliente-progress-line ativo"></div>
-
-                    <div class="cliente-progress-step concluido">
-                        <span class="cliente-step-circle">
-                            <i class="bi bi-check"></i>
-                        </span>
-                        <span>Produção</span>
-                    </div>
-
-                    <div class="cliente-progress-line ativo"></div>
-
-                    <div class="cliente-progress-step atual">
-                        <span class="cliente-step-circle">3</span>
-                        <span>Entrega</span>
-                    </div>
-                </div>
-
-                <div class="cliente-order-bottom">
-                    <div class="cliente-order-patient">
-                        <i class="bi bi-person"></i>
-                        <strong>Graça Oliveira</strong>
-                    </div>
-
-                    <div class="cliente-order-deadline">
-                        <i class="bi bi-calendar-event"></i>
-                        <span>Prazo: 20 Out 2024</span>
-                    </div>
-                </div>
-
-            </article>
+            </a>
+            {% endfor %}
 
             <p class="cliente-empty-filter" id="semEncomendasPesquisa" hidden>
-                Não foram encontradas encomendas para esta pesquisa.
+                {% if encomendas_recentes %}
+                    Não foram encontradas encomendas para esta pesquisa.
+                {% elif erro_dashboard %}
+                    Não foi possível carregar as encomendas.
+                {% else %}
+                    Ainda não existem encomendas.
+                {% endif %}
             </p>
 
         </div>

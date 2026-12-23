@@ -6,6 +6,7 @@
 {% block extra_css %}
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/admin.css' %}">
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/colaborador/colaborador.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -57,7 +58,9 @@
                     <h2 class="adm-titulo" id="tituloPedidos">Pedidos</h2>
                     <p>Aguardam decisão</p>
                 </div>
-                <span class="adm-pedidos-total">{{ total_pedidos }}</span>
+                {% if total_pedidos %}
+                    <span class="adm-pedidos-total">{{ total_pedidos }}</span>
+                {% endif %}
             </header>
             {% for pedido in pedidos %}
                 <a href="{{ pedido.url }}" class="adm-pedido">
@@ -80,37 +83,28 @@
                 Trabalhos disponíveis
             </h2>
 
-            <form method="get" class="adm-filtros" id="filtrosPainel">
-                <div class="adm-select">
-                    <select name="tipo" aria-label="Filtrar por tipo">
+            <form method="get" class="colab-filters-bar" id="filtrosPainel">
+                <div class="colab-filter-wrapper">
+                    <select name="tipo" class="colab-filter-select" aria-label="Filtrar por tipo">
                         <option value="">Todos os tipos</option>
                         {% for tipo in tipos %}
                             <option value="{{ tipo }}" {% if filtros.tipo == tipo %}selected{% endif %}>{{ tipo }}</option>
                         {% endfor %}
                     </select>
-                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    <i class="bi bi-chevron-down colab-filter-arrow" aria-hidden="true"></i>
                 </div>
-                <div class="adm-select">
-                    <select name="prioridade" aria-label="Filtrar por prioridade">
-                        <option value="">Todas as prioridades</option>
-                        {% for prioridade in prioridades %}
-                            <option value="{{ prioridade }}" {% if filtros.prioridade == prioridade %}selected{% endif %}>{{ prioridade }}</option>
-                        {% endfor %}
-                    </select>
-                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                </div>
-                <div class="adm-select">
-                    <select name="estado" aria-label="Filtrar por estado">
+                <div class="colab-filter-wrapper">
+                    <select name="estado" class="colab-filter-select" aria-label="Filtrar por estado">
                         <option value="">Todos os estados</option>
                         {% for estado in estados %}
                             <option value="{{ estado }}" {% if filtros.estado == estado %}selected{% endif %}>{{ estado }}</option>
                         {% endfor %}
                     </select>
-                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    <i class="bi bi-chevron-down colab-filter-arrow" aria-hidden="true"></i>
                 </div>
-                <div class="adm-search-box">
+                <div class="colab-search-box">
                     <i class="bi bi-search" aria-hidden="true"></i>
-                    <input type="search" name="q" maxlength="100" value="{{ filtros.q }}" class="adm-pesquisa"
+                    <input type="search" name="q" maxlength="100" value="{{ filtros.q }}" class="colab-search-input"
                            placeholder="Pesquisar por trabalho, clínica ou médico..." aria-label="Pesquisar">
                 </div>
             </form>
@@ -156,13 +150,9 @@
                                 <dt><i class="bi bi-calendar-event" aria-hidden="true"></i>Prazo</dt>
                                 <dd class="{% if 'Atrasado' in trabalho.prazo %}atrasado{% endif %}">{{ trabalho.prazo }}</dd>
                             </div>
-                            <div>
-                                <dt><i class="bi bi-star" aria-hidden="true"></i>Prioridade</dt>
-                                <dd>{% if trabalho.prioridade %}<span class="adm-prioridade {{ trabalho.classe_prioridade }}">{{ trabalho.prioridade }}</span>{% else %}—{% endif %}</dd>
-                            </div>
                         </dl>
                         <button type="button" class="adm-btn" data-bs-toggle="modal" data-bs-target="#modalAssumirPainel"
-                                data-url="{{ trabalho.url }}" data-ref="{{ trabalho.referencia }}" data-etapas="{{ trabalho.etapas_json }}">
+                                data-id="{{ trabalho.id }}" data-url="{{ trabalho.url }}" data-ref="{{ trabalho.referencia }}" data-etapas="{{ trabalho.etapas_json }}">
                             ASSUMIR ETAPA
                         </button>
                     </div>
@@ -206,6 +196,7 @@
             {% csrf_token %}
             <input type="hidden" name="acao" value="assumir">
             <input type="hidden" name="voltar" value="painel">
+            <input type="hidden" name="id_trabalho" value="">
             <div class="modal-header">
                 <div>
                     <p class="adm-modal-kicker"></p>
@@ -257,5 +248,50 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'laboratorio/js/dashboard/admin/dashboard_admin.js' %}"></script>
+<script>
+document.querySelectorAll('.adm-btn[data-bs-target="#modalAssumirPainel"]').forEach(function (botao) {
+    botao.addEventListener('click', function () {
+        var modal = document.getElementById('modalAssumirPainel');
+        var form = modal.querySelector('form');
+        var select = modal.querySelector('select[name="id_etapa"]');
+        var etapas = JSON.parse(botao.dataset.etapas || '[]');
+        form.querySelector('input[name="id_trabalho"]').value = botao.dataset.id;
+        modal.querySelector('.adm-modal-kicker').textContent = botao.dataset.ref;
+        select.innerHTML = '';
+        etapas.forEach(function (etapa) {
+            var option = document.createElement('option');
+            option.value = etapa.id;
+            option.textContent = etapa.numero + '. ' + etapa.designacao;
+            select.appendChild(option);
+        });
+    });
+});
+
+var modalAssumir = document.getElementById('modalAssumirPainel');
+if (modalAssumir) {
+    var destinoEu = modalAssumir.querySelector('input[name="destino"][value="eu"]');
+    var destinoColaborador = modalAssumir.querySelector('input[name="destino"][value="colaborador"]');
+    var campo = modalAssumir.querySelector('.adm-campo-colaborador');
+    var selectColaborador = campo.querySelector('select');
+    var ajuda = modalAssumir.querySelector('.adm-ajuda-destino');
+
+    function atualizarDestino() {
+        var encaminhar = destinoColaborador.checked;
+        campo.hidden = !encaminhar;
+        selectColaborador.disabled = !encaminhar;
+        ajuda.textContent = encaminhar
+            ? 'A etapa ficará atribuída ao colaborador selecionado.'
+            : 'A etapa fica atribuída a ti.';
+    }
+
+    destinoEu.addEventListener('change', atualizarDestino);
+    destinoColaborador.addEventListener('change', atualizarDestino);
+    modalAssumir.addEventListener('show.bs.modal', function () {
+        destinoEu.checked = true;
+        selectColaborador.value = '';
+        atualizarDestino();
+    });
+    atualizarDestino();
+}
+</script>
 {% endblock %}

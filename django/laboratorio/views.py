@@ -47,14 +47,15 @@ DENTES_FDI = {
 EXTENSOES_PARA_VER = ('pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif')
 
 def _mensagens_login(request):
-    """Devolve uma mensagem por texto no login e marca as mensagens como lidas."""
+    """Devolve apenas mensagens relacionadas com a autenticação."""
     storage = get_messages(request)
     mensagens = []
     textos = set()
 
     for mensagem in storage:
         texto = str(mensagem)
-        if texto not in textos:
+        categorias = (mensagem.extra_tags or '').split()
+        if 'login' in categorias and texto not in textos:
             textos.add(texto)
             mensagens.append(mensagem)
 
@@ -64,7 +65,7 @@ def _mensagens_login(request):
 
 def _sessao_invalida(request, mensagem='A tua sessão já não é válida. Entra novamente.'):
     request.session.flush()
-    messages.error(request, mensagem)
+    messages.error(request, mensagem, extra_tags='login')
     return redirect('entrar')
 
 
@@ -89,6 +90,7 @@ def requer_tipo(*tipos):
             # O tipo vem da API, não da sessão (acompanha mudanças feitas pelo admin).
             tipo = eu['id_tipo_utilizador']
             request.session['tipo_utilizador_id'] = tipo
+            request.id_utilizador = eu.get('id')
 
             # Nº de notificações por ler, para o contador do menu lateral.
             request.nao_lidas = eu.get('nao_lidas', 0)
@@ -131,7 +133,7 @@ def entrar(request):
                 json={'email': email, 'password': password}
             )
         except ApiError as erro:
-            messages.error(request, erro.detalhe)
+            messages.error(request, erro.detalhe, extra_tags='login')
             return render(
                 request, 'laboratorio/auth/login.html',
                 {'mensagens_login': _mensagens_login(request)},
@@ -155,7 +157,11 @@ def entrar(request):
             return redirect(destino)
 
         request.session.flush()
-        messages.error(request, 'Tipo de utilizador não reconhecido.')
+        messages.error(
+            request,
+            'Tipo de utilizador não reconhecido.',
+            extra_tags='login',
+        )
         return render(
             request,
             'laboratorio/auth/login.html',
@@ -197,7 +203,8 @@ def registo(request):
 
             messages.success(
                 request,
-                'Pedido de registo enviado com sucesso! Aguarda a aprovação do administrador.'
+                'Pedido de registo enviado com sucesso! Aguarda a aprovação do administrador.',
+                extra_tags='login',
             )
 
             return redirect('entrar')
@@ -233,15 +240,329 @@ def recuperar_password(request):
 
 @requer_tipo(1)
 def dashboard_admin(request):
+    if request.method == 'POST' and request.POST.get('acao') == 'assumir':
+        id_trabalho = request.POST.get('id_trabalho', '')
+        id_etapa = request.POST.get('id_etapa', '')
+        try:
+            if not id_trabalho.isdigit():
+                raise ApiError(400, 'Trabalho inválido.')
+            if not id_etapa.isdigit():
+                raise ApiError(400, 'Escolhe a etapa a assumir.')
+
+            dados = {'id_etapa': int(id_etapa)}
+            if request.POST.get('destino') == 'colaborador':
+                id_colaborador = request.POST.get('id_colaborador', '')
+                if not id_colaborador.isdigit():
+                    raise ApiError(400, 'Escolhe o colaborador.')
+                dados['id_colaborador'] = int(id_colaborador)
+
+            api(
+                'POST',
+                f'/trabalhos/{id_trabalho}/assumir/',
+                request,
+                json=dados,
+            )
+            messages.success(request, 'Etapa assumida com sucesso.')
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+        return redirect('dashboard_admin')
+
+    try:
+        trabalhos = api('GET', '/trabalhos/', request)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        messages.error(request, erro.detalhe)
+        trabalhos = []
+
+    try:
+        painel_colaboradores = api(
+            'GET',
+            '/utilizadores/painel/',
+            request,
+            params={'tipo': 'colaboradores'},
+        )
+        colaboradores = [
+            item for item in painel_colaboradores.get('utilizadores', [])
+            if (item.get('estado') or '').lower() == 'ativo'
+        ]
+    except ApiError:
+        colaboradores = []
+
+    tipo = request.GET.get('tipo', '').strip()
+    estado = request.GET.get('estado', '').strip()
+    pesquisa = request.GET.get('q', '').strip().casefold()
+
+    trabalhos_api = trabalhos if isinstance(trabalhos, list) else []
+    tipos_disponiveis = sorted({
+        str(item['id_tipo_trabalho'])
+        for item in trabalhos_api
+        if item.get('id_tipo_trabalho') is not None
+    })
+    estados_disponiveis = sorted({
+        str(item['id_estado'])
+        for item in trabalhos_api
+        if item.get('id_estado') is not None
+    })
+
+    lista = []
+    total_disponiveis = 0
+    total_em_curso = 0
+    total_em_espera = 0
+    hoje = timezone.localdate()
+    total_concluidas_hoje = 0
+
+    for trabalho in trabalhos_api:
+        if tipo and str(trabalho.get('id_tipo_trabalho', '')) != tipo:
+            continue
+        if estado and str(trabalho.get('id_estado', '')) != estado:
+            continue
+
+        try:
+            detalhe = api('GET', f"/trabalhos/{trabalho['id']}/", request)
+            encomenda = api(
+                'GET',
+                f"/encomendas/{trabalho['id_encomenda']}/detalhe/",
+                request,
+            )
+        except ApiError:
+            continue
+
+        etapas = detalhe.get('etapas', [])
+        etapas_disponiveis = [
+            item for item in etapas
+            if item.get('situacao') == 'disponivel'
+        ]
+        etapas_em_curso = [
+            item for item in etapas
+            if item.get('situacao') == 'em_curso'
+        ]
+        em_espera = 'espera' in (detalhe.get('estado') or '').lower()
+
+        if etapas_disponiveis:
+            total_disponiveis += 1
+        if etapas_em_curso:
+            total_em_curso += 1
+        if em_espera:
+            total_em_espera += 1
+
+        texto = ' '.join(
+            str(valor or '')
+            for valor in (
+                detalhe.get('id'),
+                detalhe.get('tipo_trabalho'),
+                detalhe.get('estado'),
+                detalhe.get('dentes'),
+                encomenda.get('cliente'),
+                detalhe.get('medico'),
+                encomenda.get('medico'),
+            )
+        ).casefold()
+        if pesquisa and pesquisa not in texto:
+            continue
+        if not etapas_disponiveis:
+            continue
+
+        primeira = etapas_disponiveis[0]
+        lista.append({
+            'id': detalhe['id'],
+            'url': reverse('trabalho_detalhe', args=[detalhe['id']]),
+            'referencia': f"#TRB-{str(detalhe['id_encomenda']).zfill(3)}-{detalhe['id']:02d}",
+            'estado': detalhe.get('estado') or '',
+            'classe_estado': _classe_estado(detalhe.get('estado')),
+            'descricao': detalhe.get('tipo_trabalho') or 'Serviço não indicado',
+            'cliente': encomenda.get('cliente') or '—',
+            'paciente': detalhe.get('paciente') or encomenda.get('paciente') or '—',
+            'medico': detalhe.get('medico') or encomenda.get('medico') or '—',
+            'situacao': 'em_espera' if em_espera else (
+                'em_curso' if etapas_em_curso else 'disponivel'
+            ),
+            'rotulo_situacao': 'EM ESPERA' if em_espera else (
+                'EM CURSO' if etapas_em_curso else 'ETAPA DISPONÍVEL'
+            ),
+            'etapa': {
+                'numero': primeira.get('ordem') or 1,
+                'designacao': primeira.get('designacao') or 'Etapa disponível',
+            },
+            'etapas': [
+                {
+                    'id': item['id'],
+                    'numero': item.get('ordem') or 1,
+                    'designacao': item.get('designacao') or '',
+                }
+                for item in etapas_disponiveis
+            ],
+            'etapas_json': json.dumps([
+                {
+                    'id': item['id'],
+                    'numero': item.get('ordem') or 1,
+                    'designacao': item.get('designacao') or '',
+                }
+                for item in etapas_disponiveis
+            ]),
+            'prazo': _data_curta(detalhe.get('prazo') or encomenda.get('data_limite')) or 'Sem prazo',
+            'prioridade': '',
+            'classe_prioridade': '',
+        })
+
+    try:
+        execucoes = api('GET', '/execucoes/', request)
+        if isinstance(execucoes, list):
+            for execucao in execucoes:
+                data_fim = execucao.get('data_fim')
+                if not data_fim:
+                    continue
+                data_fim_obj = parse_datetime(data_fim)
+                if data_fim_obj and timezone.is_naive(data_fim_obj):
+                    data_fim_obj = timezone.make_aware(data_fim_obj)
+                if data_fim_obj and timezone.localtime(data_fim_obj).date() == hoje:
+                    total_concluidas_hoje += 1
+    except ApiError:
+        pass
+
+    pedidos = []
+    total_pedidos = 0
+    try:
+        contas = api('GET', '/utilizadores/pendentes/', request).get('contas', [])
+        total_pedidos += len(contas)
+        for conta in contas[:3]:
+            pedidos.append({
+                'referencia': f"CONTA-{conta['id']:04d}",
+                'titulo': conta.get('nome') or 'Conta pendente',
+                'subtitulo': conta.get('email') or 'A aguardar decisão',
+                'url': reverse('utilizadores_admin'),
+            })
+
+        encomendas = api(
+            'GET',
+            '/encomendas/pendentes/',
+            request,
+            params={'situacao': 'pendentes'},
+        ).get('encomendas', [])
+        total_pedidos += len(encomendas)
+        for encomenda in encomendas[:3]:
+            pedidos.append({
+                'referencia': encomenda.get('referencia') or f"ENC-{encomenda['id']:03d}",
+                'titulo': encomenda.get('cliente') or 'Nova encomenda',
+                'subtitulo': encomenda.get('estado') or 'A aguardar decisão',
+                'url': reverse('encomenda_detalhe', args=[encomenda['id']]),
+            })
+
+        for separador in ('reabertura', 'cancelamentos'):
+            solicitacoes = api(
+                'GET',
+                '/solicitacoes/painel/',
+                request,
+                params={'tipo': separador, 'situacao': 'pendentes'},
+            ).get('solicitacoes', [])
+            total_pedidos += len(solicitacoes)
+            prefixo = 'REA' if separador == 'reabertura' else 'CAN'
+            for solicitacao in solicitacoes[:2]:
+                pedidos.append({
+                    'referencia': f"{prefixo}-{solicitacao['id']:04d}",
+                    'titulo': solicitacao.get('encomenda') or 'Pedido pendente',
+                    'subtitulo': solicitacao.get('motivo') or 'A aguardar decisão',
+                    'url': reverse('pedidos_admin'),
+                })
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+
+    pedidos = pedidos[:5]
+
+    paginator = Paginator(lista, 3)
+    pagina = paginator.get_page(request.GET.get('page'))
+
+    def url_pagina(numero):
+        parametros = request.GET.copy()
+        parametros['page'] = numero
+        return '?' + parametros.urlencode()
+
+    paginas = [
+        {
+            'numero': numero,
+            'url': url_pagina(numero),
+            'atual': numero == pagina.number,
+        }
+        for numero in paginator.page_range
+    ]
+
+    request.pedidos_pendentes = total_pedidos
+
     return render(
         request,
-        'laboratorio/dashboard/admin/dashboard_admin.html'
+        'laboratorio/dashboard/admin/dashboard_admin.html',
+        {
+            'total_disponiveis': total_disponiveis,
+            'total_em_curso': total_em_curso,
+            'total_em_espera': total_em_espera,
+            'total_concluidas_hoje': total_concluidas_hoje,
+            'pedidos': pedidos,
+            'total_pedidos': total_pedidos,
+            'trabalhos': pagina.object_list,
+            'tipos': tipos_disponiveis,
+            'estados': estados_disponiveis,
+            'prioridades': [],
+            'filtros': {
+                'tipo': tipo,
+                'prioridade': '',
+                'estado': estado,
+                'q': request.GET.get('q', ''),
+            },
+            'colaboradores': colaboradores,
+            'paginacao': {
+                'total': paginator.count,
+                'de': pagina.start_index(),
+                'ate': pagina.end_index(),
+                'paginas': paginas,
+                'anterior_url': (
+                    url_pagina(pagina.previous_page_number())
+                    if pagina.has_previous()
+                    else None
+                ),
+                'seguinte_url': (
+                    url_pagina(pagina.next_page_number())
+                    if pagina.has_next()
+                    else None
+                ),
+            },
+        },
     )
 
 
 @requer_tipo(2)
 def dashboard_colaborador(request):
     template = 'laboratorio/dashboard/colaborador/dashboard_colaborador.html'
+
+    if request.method == 'POST' and request.POST.get('acao') == 'assumir':
+        id_trabalho = request.POST.get('id_trabalho', '')
+        try:
+            if not id_trabalho.isdigit():
+                raise ApiError(400, 'Trabalho inválido.')
+            detalhe = api('GET', f'/trabalhos/{id_trabalho}/', request)
+            etapa = next(
+                (
+                    item for item in detalhe.get('etapas', [])
+                    if item.get('situacao') == 'disponivel'
+                ),
+                None,
+            )
+            if etapa is None:
+                raise ApiError(400, 'Não há uma etapa disponível para assumir.')
+            api(
+                'POST',
+                f'/trabalhos/{id_trabalho}/assumir/',
+                request,
+                json={'id_etapa': etapa['id']},
+            )
+            messages.success(request, f"Etapa {etapa['designacao']} assumida.")
+        except ApiError as erro:
+            if erro.status == 401:
+                return _sessao_invalida(request)
+            messages.error(request, erro.detalhe)
+        return redirect('dashboard_colaborador')
 
     try:
         trabalhos = api('GET', '/trabalhos/', request)
@@ -278,26 +599,91 @@ def dashboard_colaborador(request):
     tipo = request.GET.get('tipo', '').strip()
     estado = request.GET.get('estado', '').strip()
     pesquisa = request.GET.get('q', '').strip().casefold()
+    id_colaborador = getattr(request, 'id_utilizador', None)
 
     trabalhos_filtrados = []
+    total_disponiveis = 0
+    total_em_curso = 0
+    total_em_espera = 0
+    total_concluidas_hoje = 0
+    hoje = timezone.localdate()
     for trabalho in trabalhos:
         if tipo and str(trabalho.get('id_tipo_trabalho', '')) != tipo:
             continue
         if estado and str(trabalho.get('id_estado', '')) != estado:
             continue
 
+        try:
+            detalhe = api('GET', f"/trabalhos/{trabalho['id']}/", request)
+            encomenda = api(
+                'GET',
+                f"/encomendas/{trabalho['id_encomenda']}/detalhe/",
+                request,
+            )
+        except ApiError:
+            continue
+
+        etapas = detalhe.get('etapas', [])
+        etapa_disponivel = next(
+            (item for item in etapas if item.get('situacao') == 'disponivel'),
+            None,
+        )
+        etapas_em_curso = [
+            item for item in etapas
+            if item.get('situacao') == 'em_curso'
+            and item.get('id_responsavel') == id_colaborador
+        ]
+        em_espera = 'espera' in (detalhe.get('estado') or '').lower()
+
+        trabalho_enriquecido = {
+            **trabalho,
+            'tipo_trabalho': detalhe.get('tipo_trabalho') or 'Serviço não indicado',
+            'estado': detalhe.get('estado') or '',
+            'dentes': detalhe.get('dentes') or '',
+            'prazo': (
+                _data_curta(detalhe.get('prazo'))
+                or _data_curta(encomenda.get('data_limite'))
+                or 'Sem prazo'
+            ),
+            'cliente': encomenda.get('cliente') or '—',
+            'medico': detalhe.get('medico') or encomenda.get('medico') or '—',
+            'etapa_disponivel': etapa_disponivel,
+        }
+
+        if etapa_disponivel:
+            total_disponiveis += 1
+        if etapas_em_curso:
+            total_em_curso += 1
+        if em_espera:
+            total_em_espera += 1
+
         texto_trabalho = ' '.join(
-            str(trabalho.get(campo) or '')
+            str(trabalho_enriquecido.get(campo) or '')
             for campo in (
-                'id', 'material_da_clinica', 'material_desc',
-                'material_qtd', 'material_obs', 'cor', 'dentes',
-                'id_encomenda', 'id_tipo_trabalho', 'id_estado'
+                'id', 'tipo_trabalho', 'estado', 'dentes',
+                'prazo', 'cliente', 'medico', 'id_encomenda'
             )
         ).casefold()
         if pesquisa and pesquisa not in texto_trabalho:
             continue
+        if etapa_disponivel:
+            trabalhos_filtrados.append(trabalho_enriquecido)
 
-        trabalhos_filtrados.append(trabalho)
+    try:
+        execucoes = api('GET', '/execucoes/', request)
+        if isinstance(execucoes, list):
+            for execucao in execucoes:
+                if execucao.get('id_colaborador') != id_colaborador:
+                    continue
+                data_fim = execucao.get('data_fim')
+                if data_fim:
+                    data_fim_obj = parse_datetime(data_fim)
+                    if data_fim_obj and timezone.is_naive(data_fim_obj):
+                        data_fim_obj = timezone.make_aware(data_fim_obj)
+                    if data_fim_obj and timezone.localtime(data_fim_obj).date() == hoje:
+                        total_concluidas_hoje += 1
+    except ApiError:
+        pass
 
     paginator = Paginator(trabalhos_filtrados, 3)
     pagina_trabalhos = paginator.get_page(request.GET.get('page'))
@@ -323,6 +709,10 @@ def dashboard_colaborador(request):
             'trabalhos_recentes': pagina_trabalhos.object_list,
             'tipos_trabalho': tipos_trabalho,
             'estados_trabalho': estados_trabalho,
+            'total_disponiveis': total_disponiveis,
+            'total_em_curso': total_em_curso,
+            'total_em_espera': total_em_espera,
+            'total_concluidas_hoje': total_concluidas_hoje,
             'paginacao': {
                 'total': paginator.count,
                 'mostrados': pagina_trabalhos.end_index(),
@@ -344,9 +734,84 @@ def dashboard_colaborador(request):
 
 @requer_tipo(3)
 def dashboard_cliente(request):
+    encomendas = []
+    erro_dashboard = ''
+    totais = {
+        'avaliacao': 0,
+        'producao': 0,
+        'entrega': 0,
+    }
+
+    try:
+        trabalhos_cliente = api('GET', '/trabalhos/', request)
+        if not isinstance(trabalhos_cliente, list):
+            raise ApiError(502, 'A resposta dos trabalhos do cliente é inválida.')
+
+        ids_encomendas = {
+            int(trabalho['id_encomenda'])
+            for trabalho in trabalhos_cliente
+            if str(trabalho.get('id_encomenda', '')).isdigit()
+        }
+
+        for id_encomenda in ids_encomendas:
+            encomenda = api(
+                'GET',
+                f'/encomendas/{id_encomenda}/detalhe/',
+                request,
+            )
+            trabalhos = encomenda.pop('trabalhos', [])
+            for trabalho in trabalhos:
+                trabalho['passo'] = _passo_trabalho(trabalho.get('id_estado'))
+
+            encomenda['passos'], _ = _passos_encomenda(encomenda, trabalhos)
+            estado = (encomenda.get('estado') or '').lower()
+            if 'recus' in estado or 'cancel' in estado:
+                encomenda['fase'] = encomenda.get('estado') or 'Recusada'
+                encomenda['classe_fase'] = 'recusada'
+            elif not encomenda.get('data_aceitacao'):
+                encomenda['fase'] = 'Avaliação'
+                encomenda['classe_fase'] = 'avaliacao'
+            elif (
+                'entreg' in estado
+                or 'conclu' in estado
+                or encomenda['passos'][1]['situacao'] == 'feito'
+            ):
+                encomenda['fase'] = 'Entrega'
+                encomenda['classe_fase'] = 'entrega'
+            else:
+                encomenda['fase'] = 'Em produção'
+                encomenda['classe_fase'] = 'producao'
+
+            if encomenda['classe_fase'] in totais:
+                totais[encomenda['classe_fase']] += 1
+
+            encomenda['prazo'] = (
+                _data_curta(encomenda.get('data_limite')) or 'Sem prazo'
+            )
+            encomendas.append(encomenda)
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
+        erro_dashboard = erro.detalhe
+
+    encomendas.sort(
+        key=lambda encomenda: (
+            str(encomenda.get('data_criacao') or ''),
+            encomenda.get('id') or 0,
+        ),
+        reverse=True,
+    )
+
     return render(
         request,
-        'laboratorio/dashboard/cliente/dashboard_cliente.html'
+        'laboratorio/dashboard/cliente/dashboard_cliente.html',
+        {
+            'encomendas_recentes': encomendas[:3],
+            'total_avaliacao': totais['avaliacao'],
+            'total_producao': totais['producao'],
+            'total_entrega': totais['entrega'],
+            'erro_dashboard': erro_dashboard,
+        },
     )
 
 
@@ -499,7 +964,7 @@ def encomendas_admin(request):
         'laboratorio/dashboard/admin/encomendas.html',
         {
             'encomendas': encomendas,
-            'total_encomendas': dados['total'],
+            'total_encomendas': dados.get('total', len(encomendas)),
             'estados': dados['estados'],
             'pesquisa': pesquisa,
             'estado_atual': estado_atual,
@@ -811,7 +1276,41 @@ def pedidos_admin(request):
 
     cartoes = []
     aviso = ''
+    contagens_separadores = {
+        'clientes': 0,
+        'encomendas': 0,
+        'reabertura': 0,
+        'cancelamentos': 0,
+    }
     try:
+        contagens_separadores['clientes'] = len(
+            api('GET', '/utilizadores/pendentes/', request).get('contas', [])
+        )
+        contagens_separadores['encomendas'] = len(
+            api(
+                'GET',
+                '/encomendas/pendentes/',
+                request,
+                params={'situacao': 'pendentes'},
+            ).get('encomendas', [])
+        )
+        contagens_separadores['reabertura'] = len(
+            api(
+                'GET',
+                '/solicitacoes/painel/',
+                request,
+                params={'tipo': 'reabertura', 'situacao': 'pendentes'},
+            ).get('solicitacoes', [])
+        )
+        contagens_separadores['cancelamentos'] = len(
+            api(
+                'GET',
+                '/solicitacoes/painel/',
+                request,
+                params={'tipo': 'cancelamentos', 'situacao': 'pendentes'},
+            ).get('solicitacoes', [])
+        )
+
         if separador == 'clientes':
             if situacao in ('pendentes', 'todos'):
                 contas = api('GET', '/utilizadores/pendentes/', request)['contas']
@@ -823,8 +1322,13 @@ def pedidos_admin(request):
                              params={'situacao': situacao})['encomendas']
             cartoes = [_cartao_encomenda(encomenda) for encomenda in encomendas]
         else:
+            tipo_solicitacao = (
+                'cancelamentos'
+                if separador == 'cancelamentos'
+                else separador
+            )
             solicitacoes = api('GET', '/solicitacoes/painel/', request,
-                               params={'tipo': separador, 'situacao': situacao})['solicitacoes']
+                               params={'tipo': tipo_solicitacao, 'situacao': situacao})['solicitacoes']
             cartoes = [_cartao_solicitacao(s, separador) for s in solicitacoes]
     except ApiError as erro:
         if erro.status == 401:
@@ -844,6 +1348,8 @@ def pedidos_admin(request):
     for cartao in cartoes:
         cartao['etiqueta'] = ETIQUETA_SITUACAO.get(cartao['situacao'], '')
 
+    request.pedidos_pendentes = sum(contagens_separadores.values())
+
     return render(
         request,
         'laboratorio/dashboard/admin/pedidos.html',
@@ -855,6 +1361,7 @@ def pedidos_admin(request):
             'situacao': situacao,
             'pesquisa': pesquisa,
             'aviso': aviso,
+            'contagens_separadores': contagens_separadores,
         }
     )
 
@@ -1271,6 +1778,21 @@ def trabalho_detalhe(request, id):
         messages.error(request, erro.detalhe)
         return redirect(LISTA_POR_TIPO.get(tipo, 'entrar'))
 
+    # O endpoint do trabalho não devolve o estado de aceitação da encomenda.
+    # Usa o detalhe da encomenda já existente na API para mostrar as ações.
+    trabalho['encomenda_aceite'] = False
+    try:
+        encomenda = api(
+            'GET',
+            f"/encomendas/{trabalho['id_encomenda']}/detalhe/",
+            request,
+        )
+        trabalho['encomenda_aceite'] = bool(
+            encomenda.get('data_aceitacao') or encomenda.get('aceite_por')
+        )
+    except ApiError:
+        pass
+
     trabalho['referencia'] = f"#TRB-{str(trabalho['id_encomenda']).zfill(3)}"
     trabalho['classe_estado'] = _classe_estado(trabalho.get('estado'))
     passo = _passo_trabalho(trabalho.get('id_estado'))
@@ -1386,23 +1908,80 @@ def trabalho_detalhe(request, id):
 
 @requer_tipo(2)
 def encomendas_colaborador(request):
+    pesquisa = request.GET.get('pesquisa', '').strip()
+    estado_atual = request.GET.get('estado', '').strip()
+    params = {}
+    if pesquisa:
+        params['pesquisa'] = pesquisa
+    if estado_atual in ('producao', 'entrega'):
+        params['estado'] = estado_atual
+    else:
+        estado_atual = ''
+
     try:
-        encomendas = api('GET', '/encomendas/painel/', request)['encomendas']
+        dados = api('GET', '/encomendas/painel/', request, params=params)
     except ApiError as erro:
         if erro.status == 401:
             return _sessao_invalida(request)
         messages.error(request, erro.detalhe)
-        encomendas = []
+        dados = {'total': 0, 'estados': [], 'encomendas': []}
 
+    encomendas = dados['encomendas']
     for encomenda in encomendas:
         encomenda['tipo_trabalho'] = encomenda.get('tipos') or '—'
         encomenda['quantidade'] = encomenda.get('pecas', 0)
         encomenda['prazo'] = _data_curta(encomenda.get('data_limite')) or '—'
+        encomenda['classe_estado'] = (
+            encomenda.get('fase') or _classe_estado(encomenda.get('estado'))
+        )
+
+    trabalhos_associados = []
+    try:
+        trabalhos = api('GET', '/trabalhos/', request)
+        if isinstance(trabalhos, list):
+            id_colaborador = getattr(request, 'id_utilizador', None)
+            for trabalho in trabalhos:
+                try:
+                    detalhe = api(
+                        'GET',
+                        f"/trabalhos/{trabalho['id']}/",
+                        request,
+                    )
+                except ApiError:
+                    continue
+
+                associado = any(
+                    etapa.get('id_responsavel') == id_colaborador
+                    for etapa in detalhe.get('etapas', [])
+                )
+                if not associado:
+                    continue
+
+                trabalhos_associados.append({
+                    'id': detalhe['id'],
+                    'id_encomenda': detalhe['id_encomenda'],
+                    'referencia': f"#TRB-{str(detalhe['id_encomenda']).zfill(3)}-{detalhe['id']:02d}",
+                    'tipo_trabalho': detalhe.get('tipo_trabalho') or 'Serviço não indicado',
+                    'estado': detalhe.get('estado') or '',
+                    'classe_estado': _classe_estado(detalhe.get('estado')),
+                    'prazo': _data_curta(detalhe.get('prazo')) or 'Sem prazo',
+                })
+    except ApiError as erro:
+        if erro.status == 401:
+            return _sessao_invalida(request)
 
     return render(
         request,
         'laboratorio/dashboard/colaborador/encomendas.html',
-        {'encomendas': encomendas}
+        {
+            'encomendas': encomendas,
+            'trabalhos_associados': trabalhos_associados,
+            'total_encomendas': dados['total'],
+            'total_meus_trabalhos': len(trabalhos_associados),
+            'estados': dados['estados'],
+            'pesquisa': pesquisa,
+            'estado_atual': estado_atual,
+        }
     )
 
 @requer_tipo(3)
@@ -1728,7 +2307,11 @@ def alterar_password(request):
         request.session['token'] = resposta['token']
         request.session.cycle_key()
 
-        messages.success(request, 'Palavra-passe alterada com sucesso.')
+        messages.success(
+            request,
+            'Palavra-passe alterada com sucesso.',
+            extra_tags='login',
+        )
         return redirect('alterar_password')
 
     return render(request, pagina)

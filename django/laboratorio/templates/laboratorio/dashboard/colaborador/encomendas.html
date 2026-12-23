@@ -2,125 +2,119 @@
 {% load static %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/colaborador/encomendas.css' %}">
-
+<link rel="stylesheet" href="{% static 'laboratorio/css/dashboard/admin/encomendas.css' %}">
 <link rel="stylesheet" href="{% static 'laboratorio/css/components/modal.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-
-    <!-- Separadores e botão Criar -->
-    <div class="encomendas-tabs-container">
-
-        <div class="encomendas-tabs">
-            <a href="#" class="encomendas-tab active" data-tab="encomendas">
-                Encomendas ({{ encomendas|length }})
-            </a>
-        
-            {% if request.session.tipo_utilizador_id == 2 %}
-                <a href="#" class="encomendas-tab" data-tab="trabalhos">
-                    Meus trabalhos (0)
-                </a>
-            {% endif %}
-        </div>
-
+<div class="enc-page">
+    <div class="enc-topbar">
+        <nav class="enc-tabs">
+            <button type="button" class="enc-tab active" data-separador="encomendas">
+                ENCOMENDAS ({{ total_encomendas|default:"0" }})
+            </button>
+            <button type="button" class="enc-tab" data-separador="trabalhos">
+                MEUS TRABALHOS ({{ total_meus_trabalhos|default:"0" }})
+            </button>
+        </nav>
         <button type="button"
-                class="encomendas-btn-criar"
+                class="enc-create-btn"
                 id="btnAbrirModalCriar"
                 data-bs-toggle="modal"
                 data-bs-target="#modalNovaEncomenda">
-            <i class="bi bi-plus-lg"></i>
-            Criar
+            +CRIAR
         </button>
-
     </div>
 
-    <!-- Pesquisa e filtro -->
-    <div class="encomendas-filtros">
-
-        <div class="encomendas-search">
-            <i class="bi bi-search"></i>
-            <input
-                type="search"
-                maxlength="100"
-                placeholder="Pesquisar por clínica, tipo ou referência..."
-            >
+    <form method="GET" action="{% url 'encomendas_colaborador' %}" class="enc-filtros" data-filtros-encomendas>
+        <div class="enc-search-box">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" name="pesquisa" class="enc-search"
+                   placeholder="Pesquisar por clínica, tipo ou referência..."
+                   maxlength="100" value="{{ pesquisa|default:'' }}">
         </div>
-
-        <div class="encomendas-filter-wrapper">
-            <select class="encomendas-estado" aria-label="Filtrar por estado">
-                <option>Todos os estados</option>
+        <div class="enc-select">
+            <select name="estado" class="enc-estado" aria-label="Filtrar por estado">
+                <option value="">Todos os estados</option>
+                {% for estado in estados %}
+                    <option value="{{ estado.id }}"
+                            {% if estado_atual == estado.id|stringformat:"s" %}selected{% endif %}>
+                        {{ estado.descricao }}
+                    </option>
+                {% endfor %}
             </select>
-            <i class="bi bi-chevron-down encomendas-filter-arrow" aria-hidden="true"></i>
+            <i class="bi bi-chevron-down enc-select-arrow" aria-hidden="true"></i>
         </div>
+    </form>
 
-    </div>
-
-    <!-- Lista de encomendas -->
-    <div class="encomendas-lista">
-    
+    <section class="enc-list" data-painel-encomendas>
         {% for encomenda in encomendas %}
-        <a class="encomenda-card"
-           href="{% url 'encomenda_detalhe' encomenda.id %}"
-           aria-label="Ver detalhes da encomenda {{ encomenda.referencia }}">
-    
-            <div class="encomenda-info">
-    
-                <div class="encomenda-topo">
-                    <span class="encomenda-referencia">
-                        {{ encomenda.referencia }}
-                    </span>
-    
-                    <span class="encomenda-estado">
-                        {{ encomenda.estado }}
-                    </span>
+        <article class="enc-row">
+            <div class="enc-info">
+                <div class="enc-name-line">
+                    <span class="enc-ref">{{ encomenda.referencia }}</span>
+                    <h2>{{ encomenda.cliente|default:"—" }}</h2>
+                    {% if encomenda.estado %}
+                        <span class="enc-status {{ encomenda.classe_estado }}">
+                            {{ encomenda.estado }}
+                        </span>
+                    {% endif %}
                 </div>
-    
-                <h3 class="encomenda-cliente">
-                    {{ encomenda.cliente }}
-                </h3>
-    
-                <p class="encomenda-tipo">
-                    {{ encomenda.tipo_trabalho }}
-                </p>
-    
-                <div class="encomenda-detalhes">
-                    <span>
-                        <strong>{{ encomenda.quantidade }}</strong> peças
+                <p>{{ encomenda.tipo_trabalho|default:"—" }}</p>
+            </div>
+            <div class="enc-actions">
+                <div class="enc-resumo">
+                    <span class="enc-pecas">
+                        <strong>{{ encomenda.quantidade }}</strong>
+                        {% if encomenda.quantidade == 1 %}peça{% else %}peças{% endif %}
                     </span>
-    
-                    <span class="encomenda-prazo">
-                        Prazo: {{ encomenda.prazo }}
-                    </span>
+                    <span class="enc-prazo">Prazo: {{ encomenda.prazo }}</span>
                 </div>
-    
+                <a class="enc-open-btn"
+                   href="{% url 'encomenda_detalhe' encomenda.id %}"
+                   aria-label="Ver {{ encomenda.referencia }}">
+                    <span class="enc-open-arrow" aria-hidden="true">&rsaquo;</span>
+                </a>
             </div>
-    
-            <div class="encomenda-icone">
-                <i class="bi bi-chevron-right"></i>
+        </article>
+        {% empty %}
+            <div class="enc-empty">
+                <p>Ainda não existem encomendas.</p>
             </div>
-    
-        </a>
         {% endfor %}
-    
-        <!-- Mensagem sem encomendas -->
-        <div class="encomendas-empty" id="semEncomendas"
-             {% if encomendas %}style="display: none;"{% endif %}>
-            <i class="bi bi-inbox"></i>
-            <h3>Sem encomendas</h3>
-            <p>Ainda não existem encomendas para apresentar.</p>
-        </div>
-    
-        <!-- Mensagem sem trabalhos -->
-        <div class="encomendas-empty" id="semTrabalhos" style="display: none;">
-            <i class="bi bi-inbox"></i>
-            <h3>Sem trabalhos</h3>
-            <p>Ainda não existem trabalhos associados.</p>
-        </div>
-    
-    </div>
+    </section>
 
+    <section class="enc-list" data-painel-trabalhos hidden>
+        {% for trabalho in trabalhos_associados %}
+        <article class="enc-row">
+            <div class="enc-info">
+                <div class="enc-name-line">
+                    <span class="enc-ref">{{ trabalho.referencia }}</span>
+                    <h2>{{ trabalho.tipo_trabalho }}</h2>
+                    {% if trabalho.estado %}
+                        <span class="enc-status {{ trabalho.classe_estado }}">
+                            {{ trabalho.estado }}
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="enc-actions">
+                <div class="enc-resumo">
+                    <span class="enc-prazo">Prazo: {{ trabalho.prazo }}</span>
+                </div>
+                <a class="enc-open-btn"
+                   href="{% url 'trabalho_detalhe' trabalho.id %}"
+                   aria-label="Ver {{ trabalho.referencia }}">
+                    <span class="enc-open-arrow" aria-hidden="true">&rsaquo;</span>
+                </a>
+            </div>
+        </article>
+        {% empty %}
+            <div class="enc-empty">
+                <p>Não tens trabalhos associados.</p>
+            </div>
+        {% endfor %}
+    </section>
 </div>
 
 {% include 'laboratorio/components/modal.html' %}
@@ -129,5 +123,17 @@
 
 {% block extra_js %}
 <script src="{% static 'laboratorio/js/components/modal.js' %}"></script>
-<script src="{% static 'laboratorio/js/dashboard/colaborador/encomendas.js' %}"></script>
+<script>
+document.querySelectorAll('[data-separador]').forEach(function (separador) {
+    separador.addEventListener('click', function () {
+        var mostrarTrabalhos = separador.dataset.separador === 'trabalhos';
+        document.querySelectorAll('[data-separador]').forEach(function (item) {
+            item.classList.toggle('active', item === separador);
+        });
+        document.querySelector('[data-painel-encomendas]').hidden = mostrarTrabalhos;
+        document.querySelector('[data-painel-trabalhos]').hidden = !mostrarTrabalhos;
+        document.querySelector('[data-filtros-encomendas]').hidden = mostrarTrabalhos;
+    });
+});
+</script>
 {% endblock %}
